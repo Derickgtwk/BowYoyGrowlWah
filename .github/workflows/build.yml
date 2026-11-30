@@ -5,17 +5,20 @@ on:
     branches: [main, master]
     tags: ["v*"]          # criar a tag v1.0.0, v1.1.0... publica uma Release com os 3 zips
   pull_request:
-  workflow_dispatch:      # botão "Run workflow" na aba Actions
+  workflow_dispatch:      # aba Actions -> Run workflow
+    inputs:
+      tag:
+        description: "Opcional: compila e cria/atualiza a Release com esta tag (ex.: v1.0.0). Deixe vazio para só compilar."
+        required: false
+        default: ""
+        type: string
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/')) }}
 
 permissions:
   contents: read
-
-env:
-  PLUGIN_FILE: "Bow-Yoy Growl-Wah.vst3"
 
 jobs:
   # ---------------------------------------------------------------------------
@@ -89,8 +92,8 @@ jobs:
 
       - name: Localizar o .vst3
         run: |
-          VST3_PATH=$(find build -type d -name "$PLUGIN_FILE" -path "*_artefacts*" | head -n 1)
-          if [ -z "$VST3_PATH" ]; then echo "::error::$PLUGIN_FILE não foi gerado"; exit 1; fi
+          VST3_PATH=$(find build -type d -name "*.vst3" -path "*_artefacts*" | head -n 1)
+          if [ -z "$VST3_PATH" ]; then echo "::error::nenhum .vst3 foi gerado"; find build -maxdepth 2 -name "*_artefacts"; exit 1; fi
           echo "Encontrado: $VST3_PATH"
           echo "VST3_PATH=$VST3_PATH" >> "$GITHUB_ENV"
 
@@ -111,11 +114,14 @@ jobs:
           if-no-files-found: error
 
   # ---------------------------------------------------------------------------
-  # 3) Ao empurrar uma tag "v*", publica uma Release com os três zips.
+  # 3) Anexa os três zips a uma Release do GitHub. Roda quando:
+  #    - uma tag "v*" é empurrada (ex.: v1.0.0), ou
+  #    - o workflow é iniciado manualmente com o campo "tag" preenchido
+  #      (cria a Release se não existir; se já existir, só anexa os arquivos).
   # ---------------------------------------------------------------------------
   release:
     name: Publicar Release
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.tag != '')
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -126,7 +132,14 @@ jobs:
           path: dist
           pattern: BowYoyGrowlWah-*
           merge-multiple: true
+
+      - name: Conferir os arquivos
+        run: ls -lh dist
+
       - uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          target_commitish: ${{ github.sha }}
           files: dist/*.zip
+          fail_on_unmatched_files: true
           generate_release_notes: true

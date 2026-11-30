@@ -1,0 +1,4 @@
+build/
+_deps/
+*.pyc
+__pycache__/

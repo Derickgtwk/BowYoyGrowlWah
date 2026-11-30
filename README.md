@@ -4,7 +4,7 @@ A VST3 emulation of the **Schaller Bow-Wow Yoy-Yoy** — the rare, West German, 
 
 The original pairs a thick, wide-ranging wah (**bow-wow**) with a second mode (**yoy-yoy**) that adds another resonant circuit for a thin, vocal, phaser-like sound. It is associated with Dave Stewart (Egg, Hatfield and the North, National Health), Tony McPhee of The Groundhogs and Can's Michael Karoli, and is reportedly the wah heard on Manu Dibango's *Soul Makossa*.
 
-This plugin models the original schematic component by component — wah and Yoy-Yoy only, with no saturation, noise or transistor behaviour.
+The plugin models the original schematic component by component: every resistor, capacitor and inductor, the coil parasitics (copper resistance, inter-turn capacitance, core loss) and the three BC109 transistors at their real operating point. It is a **clean** model: the response of the circuit, with no distortion, and it is light on the CPU (about 2 % of a core in stereo).
 
 **[Listen to the demo](docs/demo_growl_wah.wav)**
 
@@ -15,8 +15,12 @@ This plugin models the original schematic component by component — wah and Yoy
 | **Pedal** | knob | Heel (~380 Hz peak) → toe (~1.75 kHz peak) |
 | **Wow / Yoy** | button | Off = Wow (classic wah) · Lit = Yoy Yoy |
 | **Volume** | knob | −∞ … +12 dB, 0 dB by default |
+| **Impedance** | stepped knob | What is plugged in: Line / DI, Single-coil, Humbucker, Hot humbucker. The pedal's input is only ~17 kΩ, so passive pickups lose treble, as with the real thing. Loudness is matched across steps |
+| **Bypass** | button | Crossfaded; it is also the host's native bypass |
 
-Mono or stereo. Like the original pedal, it is 100 % wet.
+Mono or stereo, no latency. Like the original pedal, it is 100 % wet.
+
+The resonant peak rises 14–15 dB above the input level, so a hot signal played at the peak frequency can exceed 0 dBFS; use **Volume** to make room.
 
 ## Download
 

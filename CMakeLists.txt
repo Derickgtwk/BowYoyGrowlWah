@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 # Sem "LANGUAGES": o padrão (C + C++) é necessário porque o JUCE compila alguns
 # arquivos .c; restringir a CXX causa "Missing variable is: CMAKE_C_COMPILE_OBJECT".
-project(BowYoyGrowlWah VERSION 1.0.0)
+project(BowYoyGrowlWah VERSION 1.1.1)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

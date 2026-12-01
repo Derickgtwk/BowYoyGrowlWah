@@ -117,7 +117,7 @@ jobs:
   # 3) Anexa os três zips a uma Release do GitHub. Roda quando:
   #    - uma tag "v*" é empurrada (ex.: v1.0.0), ou
   #    - o workflow é iniciado manualmente com o campo "tag" preenchido
-  #      (cria a Release se não existir; se já existir, só anexa os arquivos).
+  #      (cria a Release se não existir; se já existir, substitui os arquivos).
   # ---------------------------------------------------------------------------
   release:
     name: Publicar Release
@@ -135,6 +135,18 @@ jobs:
 
       - name: Conferir os arquivos
         run: ls -lh dist
+
+      # relançar uma versão existente (Run workflow com a mesma tag): a tag passa a
+      # apontar para este commit e os zips da Release são substituídos
+      - name: Mover a tag para este commit
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          if gh api "repos/${{ github.repository }}/git/refs/tags/$TAG" >/dev/null 2>&1; then
+            gh api -X PATCH "repos/${{ github.repository }}/git/refs/tags/$TAG" -f sha="$GITHUB_SHA" -F force=true
+          fi
 
       - uses: softprops/action-gh-release@v2
         with:

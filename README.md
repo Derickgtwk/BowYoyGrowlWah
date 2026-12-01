@@ -51,7 +51,7 @@ How the circuit is modelled, verification results, per-platform notes and CI det
 
 ## Disclaimer
 
-Independent project, not affiliated with or endorsed by Schaller. Product and artist names, including the Schaller name shown on the pedal artwork, are used for identification only and belong to their owners.
+Independent project, not affiliated with or endorsed by Schaller. Product and artist names are used for identification only and belong to their owners. The pedal artwork carries the developer's name, not the Schaller logo.
 
 ## License
 

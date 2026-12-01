@@ -20,9 +20,9 @@ namespace PedalArt
     constexpr int width  = 820;
     constexpr int height = 480;
 
-    // Script text painted on the head, as on the original casting.
-    // "Schaller" is a trademark of its owner (see the README disclaimer).
-    inline const char* logoText = "Schaller";
+    // Script text painted on the head, where the original casting has its logo.
+    // The developer's name, in place of the original maker's logo.
+    inline const char* logoText = "Derickgtwk";
 
     //==========================================================================
     //  Geometry (logical px).  x runs from the head (left) to the heel (right).

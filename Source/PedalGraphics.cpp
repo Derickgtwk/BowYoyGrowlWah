@@ -507,21 +507,54 @@ namespace
         const PathStrokeType body (w, PathStrokeType::curved, PathStrokeType::rounded);
         g.setColour (Colours::black.withAlpha (0.6f));
         g.strokePath (rib, body, AffineTransform::translation (-lightOffset * 1.1f));
-        g.setColour (ribGrey);
+        // rounded cross-section: dark flanks, lit shoulder, a narrow sheen on the crest
+        g.setColour (ribGrey.darker (0.55f));
         g.strokePath (rib, body);
-        g.setColour (Colours::white.withAlpha (0.22f));
-        g.strokePath (rib, PathStrokeType (w * 0.35f, PathStrokeType::curved, PathStrokeType::rounded),
-                      AffineTransform::translation (lightOffset * 0.9f));
+        g.setColour (ribGrey.darker (0.12f));
+        g.strokePath (rib, PathStrokeType (w * 0.66f, PathStrokeType::curved, PathStrokeType::rounded),
+                      AffineTransform::translation (lightOffset * 0.45f));
+        g.setColour (Colours::white.withAlpha (0.16f));
+        g.strokePath (rib, PathStrokeType (w * 0.26f, PathStrokeType::curved, PathStrokeType::rounded),
+                      AffineTransform::translation (lightOffset * 0.95f));
 
-        // worn crest: irregular bare-metal streaks along the top of the rib
-        const int streaks = (int) (wearAmount * 26.0f);
-        for (int k = 0; k < streaks; ++k)
+        // worn crest: the paint is rubbed off in flecks and scuffs, clustered where
+        // the sole of a shoe hits most (a smooth 1-D noise decides where they gather)
+        const float ph1 = wear.nextFloat() * 6.28f, ph2 = wear.nextFloat() * 6.28f, ph3 = wear.nextFloat() * 6.28f;
+        auto cluster = [&] (float t)
         {
-            const float t0 = wear.nextFloat();
-            const float t1 = jmin (1.0f, t0 + 0.004f + 0.05f * wear.nextFloat() * wear.nextFloat() * wear.nextFloat());
-            g.setColour (worn.withAlpha (0.55f + 0.45f * wear.nextFloat()));
-            g.drawLine ({ along (t0) + lightOffset * 0.5f, along (t1) + lightOffset * 0.5f },
-                        w * (0.25f + 0.25f * wear.nextFloat()));
+            const float n = 0.5f * std::sin (t * 7.3f + ph1) + 0.3f * std::sin (t * 17.9f + ph2) + 0.2f * std::sin (t * 41.0f + ph3);
+            return jlimit (0.0f, 1.0f, 0.5f + 0.9f * n);
+        };
+        const int candidates = 140;
+        for (int k = 0; k < candidates; ++k)
+        {
+            const float t = wear.nextFloat();
+            const float p = wearAmount * (0.08f + 0.92f * cluster (t)) * (0.35f + 0.65f * std::sin (MathConstants<float>::pi * t));
+            if (wear.nextFloat() > p * 0.8f)
+                continue;
+
+            const auto c = along (t) + lightOffset * 0.45f;
+            auto d = along (jmin (1.0f, t + 0.01f)) - along (jmax (0.0f, t - 0.01f));
+            const float angle = std::atan2 (d.y, d.x);
+            const bool scuff = wear.nextFloat() < 0.18f;
+            const float len = scuff ? 4.0f + 9.0f * wear.nextFloat() : 0.8f + 2.6f * wear.nextFloat();
+            const float wid = w * (scuff ? 0.30f + 0.2f * wear.nextFloat() : 0.18f + 0.30f * wear.nextFloat());
+
+            Path f;
+            for (int q = 0; q < 8; ++q)
+            {
+                const float a = MathConstants<float>::twoPi * (float) q / 8.0f;
+                const float j = 0.65f + 0.7f * wear.nextFloat();
+                const Point<float> pt { std::cos (a) * len * 0.5f * j, std::sin (a) * wid * 0.5f * j };
+                if (q == 0) f.startNewSubPath (pt); else f.lineTo (pt);
+            }
+            f.closeSubPath();
+            const auto xf = AffineTransform::rotation (angle).translated (c);
+            g.setColour (Colours::black.withAlpha (0.25f));                     // the paint edge around the bare spot
+            g.fillPath (f, xf.translated (0.35f, 0.45f));
+            g.setColour (worn.withMultipliedBrightness (0.82f + 0.18f * wear.nextFloat())
+                             .withAlpha (scuff ? 0.55f + 0.3f * wear.nextFloat() : 0.7f + 0.3f * wear.nextFloat()));
+            g.fillPath (f, xf);
         }
     }
 }
@@ -647,6 +680,44 @@ void Treadle::paintPlate (Graphics& g)
         }
     }
 
+    // a few big flakes where the paint came off the rim in one piece (as on the real
+    // pedal's lower edge): bare aluminium with a dark, slightly raised paint edge
+    {
+        Graphics::ScopedSaveState s (g);
+        g.reduceClipRegion (shape);
+        Random flakes (0x7f1a);
+        const struct { float x, len, depth; bool top; } spots[] = {
+            { 268.0f, 34.0f, 12.0f, false }, { 318.0f, 16.0f, 9.0f, false },
+            { 402.0f, 28.0f, 11.0f, false }, { 560.0f, 12.0f, 6.0f, true } };
+        for (auto& sp : spots)
+        {
+            Path flake;
+            const int n = 22;
+            for (int k = 0; k < n; ++k)
+            {
+                const float a = MathConstants<float>::twoPi * (float) k / (float) n;
+                const float j = 0.55f + 0.6f * flakes.nextFloat();
+                const float x = sp.x - originX + std::cos (a) * sp.len * 0.5f * j;
+                const float off = half (x) - 3.0f - sp.depth * (0.5f + 0.5f * std::sin (a)) * j;
+                const auto pt = map (x, lcy + (sp.top ? -off : off));
+                if (k == 0) flake.startNewSubPath (pt); else flake.lineTo (pt);
+            }
+            flake.closeSubPath();
+            g.setColour (Colours::black.withAlpha (0.45f));
+            g.strokePath (flake, PathStrokeType (1.4f), AffineTransform::translation (0.5f, 0.7f));
+            g.setGradientFill (ColourGradient (worn, sp.x - originX - sp.len * 0.5f, lcy, worn.darker (0.45f), sp.x - originX + sp.len * 0.5f, lcy, false));
+            g.fillPath (flake);
+            g.setColour (Colours::white.withAlpha (0.35f));
+            g.strokePath (flake, PathStrokeType (0.7f), AffineTransform::translation (-0.4f, -0.5f));
+            {
+                Graphics::ScopedSaveState s2 (g);
+                g.reduceClipRegion (flake);
+                g.setOpacity (0.55f);
+                g.drawImage (texture, getLocalBounds().toFloat());
+            }
+        }
+    }
+
     // ---- lengthwise-ribbed field ----------------------------------------------------
     {
         // the ribs run parallel; the plate tapers, so the side rims get narrower towards the heel
@@ -688,7 +759,7 @@ void Treadle::paintPlate (Graphics& g)
             }
             // wear is heaviest down the middle, where the foot goes
             const float wearAmount = 0.35f + 0.65f * (1.0f - std::abs (t));
-            drawRib (g, rib, spacing * 0.76f, { 0.0f, -spacing * 0.16f }, wear, along, wearAmount);
+            drawRib (g, rib, spacing * 0.66f, { 0.0f, -spacing * 0.16f }, wear, along, wearAmount);
 
             // drop-shaped ends where the casting fills the rib ends
             for (float k : { 0.0f, 1.0f })
@@ -731,7 +802,7 @@ void Treadle::paintPlate (Graphics& g)
                 const auto pt = along ((float) i / 10.0f);
                 if (i == 0) rib.startNewSubPath (pt); else rib.lineTo (pt);
             }
-            drawRib (g, rib, spacing * 0.64f, { -spacing * 0.14f, 0.0f }, wear, along, 1.0f);
+            drawRib (g, rib, spacing * 0.56f, { -spacing * 0.13f, 0.0f }, wear, along, 0.75f);
         }
         g.setOpacity (0.3f);
         g.drawImage (texture, getLocalBounds().toFloat());

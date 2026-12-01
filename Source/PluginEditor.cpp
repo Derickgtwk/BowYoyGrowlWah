@@ -328,7 +328,11 @@ void GrowlWahAudioProcessorEditor::Panel::paintBackdrop (Graphics& g)
 
     // ---- cast body ----------------------------------------------------------------
     const auto body = bodyOutline();
-    DropShadow (Colours::black.withAlpha (0.85f), 16, { 3, 9 }).drawForPath (g, body);
+    // a wide soft shadow from the room light, plus a dark contact line where the
+    // casting meets the rug (the wool is pressed down there)
+    DropShadow (Colours::black.withAlpha (0.55f), 34, { 6, 18 }).drawForPath (g, body);
+    DropShadow (Colours::black.withAlpha (0.85f), 14, { 3, 8 }).drawForPath (g, body);
+    DropShadow (Colours::black.withAlpha (0.9f), 4, { 1, 3 }).drawForPath (g, body);
 
     // bits on the side of the casting: screw, small knob, bronze plate
     {
@@ -360,6 +364,11 @@ void GrowlWahAudioProcessorEditor::Panel::paintBackdrop (Graphics& g)
         g.strokePath (body, PathStrokeType (12.0f));
         g.setGradientFill (ColourGradient (Colours::white.withAlpha (0.06f), 300.0f, cy - 120.0f,
                                            Colours::black.withAlpha (0.25f), 300.0f, cy + 150.0f, false));
+        g.fillPath (body);
+
+        // broad, soft reflection of the lamp on the upper shoulder of the casting
+        g.setGradientFill (ColourGradient (Colours::white.withAlpha (0.13f), 330.0f, cy - 128.0f,
+                                           Colours::white.withAlpha (0.0f), 330.0f + 260.0f, cy - 60.0f, true));
         g.fillPath (body);
     }
     g.setColour (Colours::white.withAlpha (0.18f));
@@ -406,6 +415,31 @@ void GrowlWahAudioProcessorEditor::Panel::paintBackdrop (Graphics& g)
     // logo on the top face: engraved-looking cream script reading along the pedal
     drawRotatedText (g, logoText, scriptFont (56.0f), { (slopeEdge + headRight) * 0.5f + 2.0f, cy + 4.0f },
                      MathConstants<float>::halfPi, cream, 0.6f);
+
+    // the painted logo is old: tiny bits of paint have flaked off and the edges are rubbed
+    {
+        GlyphArrangement ga;
+        ga.addLineOfText (scriptFont (56.0f), logoText, 0.0f, 0.0f);
+        Path p;
+        ga.createPath (p);
+        const auto b = p.getBounds();
+        p.applyTransform (AffineTransform::translation (-b.getCentreX(), -b.getCentreY())
+                              .rotated (MathConstants<float>::halfPi)
+                              .translated ((slopeEdge + headRight) * 0.5f + 2.0f, cy + 4.0f));
+        Graphics::ScopedSaveState s (g);
+        g.reduceClipRegion (p, AffineTransform());
+        Random r (0x10a0);
+        const auto pb = p.getBounds().expanded (2.0f);
+        for (int i = 0; i < 700; ++i)
+        {
+            const Point<float> c { pb.getX() + pb.getWidth() * r.nextFloat(), pb.getY() + pb.getHeight() * r.nextFloat() };
+            const float d = 0.7f + 2.4f * r.nextFloat() * r.nextFloat();
+            g.setColour (headGrey.darker (0.1f + 0.3f * r.nextFloat()).withAlpha (0.45f + 0.5f * r.nextFloat()));
+            g.fillEllipse (Rectangle<float> (d * (1.0f + r.nextFloat()), d).withCentre (c));
+        }
+        g.setColour (Colours::black.withAlpha (0.10f));
+        g.drawImage (headTexture, bounds);
+    }
 
     // labels on the end face: "yoy-yoy" next to the top face, "bow-wow" towards the floor
     {

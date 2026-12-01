@@ -14,8 +14,8 @@ The plugin models the original schematic component by component: every resistor,
 
 | Control | Type | Function |
 |---------|------|----------|
-| **Pedal** | treadle | Heel (~380 Hz peak) → toe (~1.75 kHz peak). Drag up/right = toe down; double-click = 50 % |
-| **Wow / Yoy** | toggle switch | Down = bow-wow (classic wah) · Up = yoy-yoy |
+| **Pedal** | treadle | Heel (~380 Hz peak) → toe (~1.75 kHz peak). Drag up = toe down, down = heel down; double-click = 50 % |
+| **Wow / Yoy** | toggle switch | Lever towards the end of the pedal = bow-wow (classic wah) · towards the treadle = yoy-yoy |
 | **Volume** | knob | −∞ … +12 dB, 0 dB by default |
 | **Impedance** | stepped knob | What is plugged in: Line / DI, Single-coil, Humbucker, Hot humbucker. The pedal's input is only ~17 kΩ, so passive pickups lose treble, as with the real thing. Loudness is matched across steps |
 | **Bypass** | stomp + lamp | Lamp lit = effect on. Crossfaded; it is also the host's native bypass |
@@ -51,8 +51,8 @@ How the circuit is modelled, verification results, per-platform notes and CI det
 
 ## Disclaimer
 
-Independent project, not affiliated with or endorsed by Schaller. Product and artist names are used for identification only.
+Independent project, not affiliated with or endorsed by Schaller. Product and artist names, including the Schaller name shown on the pedal artwork, are used for identification only and belong to their owners.
 
 ## License
 
-Source code in `Source/` and `Reference/`: free to use. JUCE is licensed under AGPLv3 or a commercial license — respect the one you choose when distributing the compiled plugin. The logo font (Yellowtail, by Astigmatic) is under the Apache 2.0 license: see `Resources/fonts/LICENSE-Yellowtail.txt`.
+Source code in `Source/` and `Reference/`: free to use. JUCE is licensed under AGPLv3 or a commercial license — respect the one you choose when distributing the compiled plugin. The logo font (Sacramento, by Astigmatic) is under the SIL Open Font License 1.1: see `Resources/fonts/LICENSE-Sacramento.txt`.

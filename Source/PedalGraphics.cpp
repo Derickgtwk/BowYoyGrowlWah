@@ -8,18 +8,18 @@ using namespace juce;
 //==============================================================================
 Font scriptFont (float h)
 {
-    static Typeface::Ptr face = Typeface::createSystemTypefaceFor (BinaryData::YellowtailRegular_ttf,
-                                                                  BinaryData::YellowtailRegular_ttfSize);
+    static Typeface::Ptr face = Typeface::createSystemTypefaceFor (BinaryData::SacramentoRegular_ttf,
+                                                                  BinaryData::SacramentoRegular_ttfSize);
     return Font (FontOptions (face).withHeight (h));
 }
 
 //==============================================================================
-Image makeHammertone (int w, int h, float cell, Colour base, uint32 seed)
+Image makeHammertone (int w, int h, float cell, float strength, uint32 seed)
 {
     w = jmax (1, w);
     h = jmax (1, h);
 
-    // ---- 1) jittered grid of dimple centres ------------------------------------
+    // ---- 1) jittered grid of dimple centres -----------------------------------
     const int gw = (int) std::ceil ((float) w / cell) + 2;
     const int gh = (int) std::ceil ((float) h / cell) + 2;
     std::vector<Point<float>> centre ((size_t) (gw * gh));
@@ -32,10 +32,11 @@ Image makeHammertone (int w, int h, float cell, Colour base, uint32 seed)
             const auto k = (size_t) (j * gw + i);
             centre[k] = { ((float) i - 1.0f + rng.nextFloat()) * cell,
                           ((float) j - 1.0f + rng.nextFloat()) * cell };
-            depth[k]  = 0.7f + 0.6f * rng.nextFloat();
+            depth[k]  = 0.6f + 0.8f * rng.nextFloat();
         }
 
-    // ---- 2) height field: distance to nearest centre (cellular "hammer blows") --
+    // ---- 2) height field: F2 - F1 cellular noise gives the "crackled" ridges
+    //         between hammer blows that a hammertone finish has --------------------
     std::vector<float> hf ((size_t) (w * h));
     for (int y = 0; y < h; ++y)
     {
@@ -43,7 +44,7 @@ Image makeHammertone (int w, int h, float cell, Colour base, uint32 seed)
         for (int x = 0; x < w; ++x)
         {
             const int ci = (int) ((float) x / cell) + 1;
-            float best = 1.0e9f, d2 = 1.0f;
+            float f1 = 1.0e9f, f2 = 1.0e9f, d1 = 1.0f;
             for (int dj = -1; dj <= 1; ++dj)
                 for (int di = -1; di <= 1; ++di)
                 {
@@ -51,34 +52,32 @@ Image makeHammertone (int w, int h, float cell, Colour base, uint32 seed)
                     const auto k  = (size_t) (jj * gw + ii);
                     const float dx = (float) x - centre[k].x, dy = (float) y - centre[k].y;
                     const float d  = dx * dx + dy * dy;
-                    if (d < best) { best = d; d2 = depth[k]; }
+                    if (d < f1)      { f2 = f1; f1 = d; d1 = depth[k]; }
+                    else if (d < f2) { f2 = d; }
                 }
 
-            const float r = std::sqrt (best) / cell;          // 0 at dimple centre
-            hf[(size_t) (y * w + x)] = jmin (r, 0.75f) * d2 + 0.04f * rng.nextFloat();
+            const float edge = (std::sqrt (f2) - std::sqrt (f1)) / cell;     // 0 on the ridges
+            hf[(size_t) (y * w + x)] = jmin (edge, 0.5f) * d1 + 0.05f * rng.nextFloat();
         }
     }
 
-    // ---- 3) shade with a light from the upper left ------------------------------
-    Image img (Image::ARGB, w, h, false);
+    // ---- 3) light from the upper left -> white/black overlay ---------------------
+    Image img (Image::ARGB, w, h, true);
     Image::BitmapData bd (img, Image::BitmapData::writeOnly);
     const float lx = -0.55f, ly = -0.65f, lz = 0.52f;
-    const float strength = 2.3f;
 
     for (int y = 0; y < h; ++y)
         for (int x = 0; x < w; ++x)
         {
             const auto at = [&] (int xx, int yy) { return hf[(size_t) (jlimit (0, h - 1, yy) * w + jlimit (0, w - 1, xx))]; };
-            const float nx = (at (x - 1, y) - at (x + 1, y)) * strength;
-            const float ny = (at (x, y - 1) - at (x, y + 1)) * strength;
+            const float nx = (at (x + 1, y) - at (x - 1, y)) * strength;
+            const float ny = (at (x, y + 1) - at (x, y - 1)) * strength;
             const float len = std::sqrt (nx * nx + ny * ny + 1.0f);
-            const float lambert = (nx * lx + ny * ly + lz) / len;          // ~0.5 on flat
-            const float shade = jlimit (0.45f, 1.45f, 0.55f + lambert * 0.85f);
+            const float lambert = (nx * lx + ny * ly + lz) / len - lz;     // 0 on flat
+            const float a = jlimit (-0.55f, 0.55f, lambert * 0.9f);
 
-            bd.setPixelColour (x, y, Colour::fromFloatRGBA (jlimit (0.0f, 1.0f, base.getFloatRed()   * shade),
-                                                            jlimit (0.0f, 1.0f, base.getFloatGreen() * shade),
-                                                            jlimit (0.0f, 1.0f, base.getFloatBlue()  * shade * 1.02f),
-                                                            1.0f));
+            bd.setPixelColour (x, y, a >= 0 ? Colour::fromFloatRGBA (1.0f, 1.0f, 1.0f, a)
+                                             : Colour::fromFloatRGBA (0.0f, 0.0f, 0.0f, -a));
         }
 
     return img;
@@ -89,216 +88,307 @@ Image makeHammertone (int w, int h, float cell, Colour base, uint32 seed)
 //==============================================================================
 namespace
 {
-    constexpr float margin   = 16.0f;   // room for the drop shadow
-    constexpr float halfHeel = 104.0f;  // half-width of the plate at the heel end
-    constexpr float halfToe  = 74.0f;   // ... and where the rounded toe begins
+    // the treadle component sits at this offset in the panel, with room for its shadow
+    constexpr float originX = Geo::plateLeft - 16.0f;
+    constexpr float originY = Geo::cy - 132.0f;
+    constexpr int   paintScale = 2;
 
-    constexpr int   paintScale = 2;     // texture resolution vs. logical pixels
+    // local versions of the panel geometry
+    constexpr float pL    = Geo::plateLeft - originX;
+    constexpr float pRcx  = Geo::roundCx   - originX;
+    constexpr float pMain = Geo::mainEnd   - originX;
+    constexpr float pHeel = Geo::heelStart - originX;
+    constexpr float lcy   = Geo::cy        - originY;
 }
 
 Treadle::Treadle()
 {
-    setSliderStyle (RotaryHorizontalVerticalDrag);
+    setSliderStyle (RotaryVerticalDrag);
     setTextBoxStyle (NoTextBox, true, 0, 0);
-    setMouseDragSensitivity (260);
+    setMouseDragSensitivity (240);
     setPopupDisplayEnabled (true, true, nullptr);
-    setMouseCursor (MouseCursor::DraggingHandCursor);
+    setMouseCursor (MouseCursor::UpDownResizeCursor);
     setVelocityBasedMode (false);
     setDoubleClickReturnValue (true, 0.5);
-    setTooltip ("Pedal: drag up/right = toe down, down/left = heel down");
+    setTooltip ("Pedal: drag up = toe down, drag down = heel down (double-click = 50 %)");
 }
 
 void Treadle::resized()
 {
     texture = makeHammertone (getWidth() * paintScale, getHeight() * paintScale,
-                              5.0f * paintScale, castGrey.brighter (0.05f), 0x7a3dU);
+                              4.2f * paintScale, 2.6f, 0x7a3dU);
 }
 
-float Treadle::lift (float u) const noexcept
+float Treadle::half (float x) const noexcept
 {
-    const auto range = getNormalisableRange();
-    const float v = (float) range.convertTo0to1 (getValue());     // 0 = heel .. 1 = toe
-    const float tilt = 1.0f - 2.0f * v;                            // +1 = toe raised
-    return tilt * (2.0f * u - 1.0f);
+    if (x <= pRcx)
+        return jmap (jlimit (pL, pRcx, x), pL, pRcx, Geo::plateHalf, Geo::plateR);
+    const float dx = jmin (x - pRcx, Geo::plateR);
+    return std::sqrt (Geo::plateR * Geo::plateR - dx * dx);
 }
 
-// u: 0 (heel end) .. 1 (toe tip);  vAcross: -1 (top edge) .. 1 (bottom edge) at the heel width
-Point<float> Treadle::map (float u, float vAcross) const noexcept
+// The plate rocks about its middle.  Toe = the head end (left).
+float Treadle::lift (float x) const noexcept
 {
-    const float len = (float) getWidth() - 2.0f * margin;
-    const float cy  = (float) getHeight() * 0.5f;
-    const float l   = lift (u);
-
-    // A raised end comes towards the viewer: slightly bigger and nudged up.
-    const float s = 1.0f + 0.06f * l;
-    return { margin + u * len + 4.0f * l * (u - 0.5f),
-             cy + vAcross * halfHeel * s - 4.0f * l };
+    const float v = (float) getNormalisableRange().convertTo0to1 (getValue());   // 0 heel .. 1 toe
+    const float u = (x - pL) / (pRcx + Geo::plateR - pL);                         // 0 head .. 1 heel end
+    return (2.0f * v - 1.0f) * (2.0f * u - 1.0f);
 }
 
-Path Treadle::outline() const
+Point<float> Treadle::map (float x, float y) const noexcept
 {
-    const float len = (float) getWidth() - 2.0f * margin;
-    const float uToe = (len - halfToe) / len;                   // where the round end starts
+    // a raised end comes slightly towards the viewer: bigger, nudged up
+    const float l = lift (x);
+    return { x, lcy + (y - lcy) * (1.0f + 0.045f * l) - 2.5f * l };
+}
+
+Path Treadle::outline (float inset) const
+{
     Path p;
+    const int n = 32;
+    const float x0 = pL + inset, r = Geo::plateR - inset;
 
-    // top edge, heel -> toe (tapering)
-    for (int i = 0; i <= 24; ++i)
+    for (int i = 0; i <= n; ++i)                                   // top edge
     {
-        const float u = uToe * (float) i / 24.0f;
-        const float half = jmap (u / uToe, halfHeel, halfToe) / halfHeel;
-        const auto pt = map (u, -half);
+        const float x = jmap ((float) i / n, x0, pRcx);
+        const auto pt = map (x, lcy - (half (x) - inset));
         if (i == 0) p.startNewSubPath (pt); else p.lineTo (pt);
     }
-
-    // rounded toe
-    for (int i = 1; i < 24; ++i)
+    for (int i = 1; i < n; ++i)                                    // rounded heel end
     {
-        const float a  = -MathConstants<float>::halfPi + MathConstants<float>::pi * (float) i / 24.0f;
-        const float u  = uToe + std::cos (a) * halfToe / len;
-        const float vv = std::sin (a) * halfToe / halfHeel;
-        p.lineTo (map (u, vv));
+        const float a = -MathConstants<float>::halfPi + MathConstants<float>::pi * (float) i / n;
+        p.lineTo (map (pRcx + std::cos (a) * r, lcy + std::sin (a) * r));
     }
-
-    // bottom edge, toe -> heel
-    for (int i = 24; i >= 0; --i)
+    for (int i = n; i >= 0; --i)                                   // bottom edge
     {
-        const float u = uToe * (float) i / 24.0f;
-        const float half = jmap (u / uToe, halfHeel, halfToe) / halfHeel;
-        p.lineTo (map (u, half));
+        const float x = jmap ((float) i / n, x0, pRcx);
+        p.lineTo (map (x, lcy + (half (x) - inset)));
     }
+    p.closeSubPath();
+    return p;
+}
 
+Path Treadle::heelField() const
+{
+    // the cross-ribbed field: from heelStart to the rounded end, inside the rim
+    constexpr float heelRim = 7.0f;
+    Path p;
+    const float r = Geo::plateR - heelRim;
+    const int n = 24;
+    p.startNewSubPath (map (pHeel, lcy - (half (pHeel) - heelRim)));
+    for (int i = 1; i <= n; ++i)
+    {
+        const float x = jmap ((float) i / n, pHeel, pRcx);
+        p.lineTo (map (x, lcy - (half (x) - heelRim)));
+    }
+    for (int i = 1; i < n; ++i)
+    {
+        const float a = -MathConstants<float>::halfPi + MathConstants<float>::pi * (float) i / n;
+        p.lineTo (map (pRcx + std::cos (a) * r, lcy + std::sin (a) * r));
+    }
+    for (int i = n; i >= 0; --i)
+    {
+        const float x = jmap ((float) i / n, pHeel, pRcx);
+        p.lineTo (map (x, lcy + (half (x) - heelRim)));
+    }
     p.closeSubPath();
     return p;
 }
 
 bool Treadle::hitTest (int x, int y)
 {
-    return outline().contains ((float) x, (float) y);
+    return outline (0.0f).contains ((float) x, (float) y);
+}
+
+namespace
+{
+    // One raised rib: dark groove shadow, body, lit edge, worn aluminium on the crest.
+    void drawRib (Graphics& g, const Path& rib, float w, Point<float> lightOffset, Random& wear,
+                  const std::function<Point<float> (float)>& along, float wearAmount)
+    {
+        const PathStrokeType body (w, PathStrokeType::curved, PathStrokeType::rounded);
+        g.setColour (Colours::black.withAlpha (0.6f));
+        g.strokePath (rib, body, AffineTransform::translation (-lightOffset * 1.1f));
+        g.setColour (ribGrey);
+        g.strokePath (rib, body);
+        g.setColour (Colours::white.withAlpha (0.22f));
+        g.strokePath (rib, PathStrokeType (w * 0.35f, PathStrokeType::curved, PathStrokeType::rounded),
+                      AffineTransform::translation (lightOffset * 0.9f));
+
+        // worn crest: irregular bare-metal streaks along the top of the rib
+        const int streaks = (int) (wearAmount * 26.0f);
+        for (int k = 0; k < streaks; ++k)
+        {
+            const float t0 = wear.nextFloat();
+            const float t1 = jmin (1.0f, t0 + 0.004f + 0.05f * wear.nextFloat() * wear.nextFloat() * wear.nextFloat());
+            g.setColour (worn.withAlpha (0.55f + 0.45f * wear.nextFloat()));
+            g.drawLine ({ along (t0) + lightOffset * 0.5f, along (t1) + lightOffset * 0.5f },
+                        w * (0.25f + 0.25f * wear.nextFloat()));
+        }
+    }
 }
 
 void Treadle::paint (Graphics& g)
 {
-    const float len  = (float) getWidth() - 2.0f * margin;
-    const float uToe = (len - halfToe) / len;
-    const float tilt = lift (1.0f);                            // +1 heel down (toe up) .. -1 toe down
-    const auto shape = outline();
+    const float tilt = 2.0f * (float) getNormalisableRange().convertTo0to1 (getValue()) - 1.0f;   // +1 toe down
+    const auto shape = outline (0.0f);
 
-    // ---- shadow cast on the body: bigger under whichever end is raised -----------
+    // ---- shadow on the shell: longer under whichever end is raised -----------------
     {
-        Path shadow;
+        Path shadow = shape;
         const auto b = shape.getBounds();
-        shadow = shape;
-        const float toeUp = jmax (0.0f, tilt), heelUp = jmax (0.0f, -tilt);
-        // shear the shadow so the raised end throws it further
-        shadow.applyTransform (AffineTransform::translation (-b.getCentreX(), -b.getCentreY())
-                                   .scaled (1.0f + 0.02f * (toeUp + heelUp), 1.0f)
-                                   .translated (b.getCentreX() + 4.0f + 3.0f * (toeUp - heelUp),
-                                                b.getCentreY() + 6.0f + 3.0f * (toeUp + heelUp)));
-        DropShadow (Colours::black.withAlpha (0.75f), (int) (8 + 6 * (toeUp + heelUp)), {}).drawForPath (g, shadow);
+        shadow.applyTransform (AffineTransform::translation (3.0f - 3.0f * tilt, 5.0f)
+                                   .followedBy (AffineTransform::scale (1.0f + 0.012f * std::abs (tilt), 1.0f,
+                                                                        tilt > 0 ? b.getRight() : b.getX(), b.getCentreY())));
+        DropShadow (Colours::black.withAlpha (0.8f), 9, {}).drawForPath (g, shadow);
     }
 
-    // ---- the cast shape ------------------------------------------------------------
+    // ---- flat cast rim ----------------------------------------------------------
     {
         Graphics::ScopedSaveState s (g);
         g.reduceClipRegion (shape);
+        g.setColour (plateGrey);
+        g.fillPath (shape);
         g.drawImage (texture, getLocalBounds().toFloat());
 
-        // tilt shading: the raised end faces the light (upper left = heel side)
-        const float a = 0.38f * std::abs (tilt);
-        const Colour lit  = Colours::white.withAlpha (a * 0.6f);
-        const Colour dark = Colours::black.withAlpha (a);
-        g.setGradientFill (ColourGradient (tilt > 0 ? dark : lit, margin, 0,
-                                           tilt > 0 ? lit : dark, margin + len, 0, false));
+        // tilt shading: the end that's raised catches more of the light from the left
+        const float a = 0.16f * std::abs (tilt);
+        g.setGradientFill (ColourGradient (Colours::black.withAlpha (tilt > 0 ? a : 0.0f), pL, 0,
+                                           Colours::black.withAlpha (tilt > 0 ? 0.0f : a), pRcx + Geo::plateR, 0, false));
         g.fillPath (shape);
     }
+    g.setColour (Colours::white.withAlpha (0.30f));
+    g.strokePath (shape, PathStrokeType (1.2f), AffineTransform::translation (-0.4f, -0.6f));
+    g.setColour (Colours::black.withAlpha (0.65f));
+    g.strokePath (shape, PathStrokeType (1.0f), AffineTransform::translation (0.6f, 0.9f));
 
-    // rim highlight / edge
-    g.setColour (Colours::white.withAlpha (0.25f));
-    g.strokePath (shape, PathStrokeType (1.6f));
-    g.setColour (Colours::black.withAlpha (0.55f));
+    Random wear (0x51ab);
+
+    // chipped paint on the rim (bare aluminium showing), mostly along the edges
     {
-        Path inner = shape;
-        inner.applyTransform (AffineTransform::translation (0.8f, 1.6f));
         Graphics::ScopedSaveState s (g);
         g.reduceClipRegion (shape);
-        g.strokePath (inner, PathStrokeType (2.2f));
-    }
-
-    // ---- ribs --------------------------------------------------------------------
-    Random wear (0x51ab);
-    const float ribStart = 0.035f, ribEnd = uToe - 0.06f;
-
-    auto halfAt = [&] (float u) { return jmap (jlimit (0.0f, uToe, u) / uToe, halfHeel, halfToe) / halfHeel; };
-
-    // lengthwise ribs on the main field
-    const int numRibs = 19;
-    for (int r = 0; r < numRibs; ++r)
-    {
-        const float t = jmap ((float) r, 0.0f, (float) (numRibs - 1), -0.80f, 0.80f);
-        Path rib;
-        for (int i = 0; i <= 30; ++i)
+        Random chips (0xc41b);
+        for (int i = 0; i < 26; ++i)
         {
-            const float u = jmap ((float) i / 30.0f, ribStart, ribEnd);
-            const auto pt = map (u, t * halfAt (u));
-            if (i == 0) rib.startNewSubPath (pt); else rib.lineTo (pt);
-        }
-
-        const float w = 6.4f * halfAt (ribStart);
-        g.setColour (Colours::black.withAlpha (0.55f));                 // groove shadow
-        g.strokePath (rib, PathStrokeType (w, PathStrokeType::curved, PathStrokeType::rounded),
-                      AffineTransform::translation (0.8f, 1.8f));
-        g.setColour (castGrey.darker (0.15f));                          // rib body
-        g.strokePath (rib, PathStrokeType (w * 0.82f, PathStrokeType::curved, PathStrokeType::rounded));
-        g.setColour (ribTop.withAlpha (0.75f));                         // polished top
-        g.strokePath (rib, PathStrokeType (w * 0.28f, PathStrokeType::curved, PathStrokeType::rounded),
-                      AffineTransform::translation (-0.4f, -0.9f));
-
-        // worn bright patches on the rib tops (where shoes have rubbed the paint off)
-        for (int k = 0; k < 5; ++k)
-        {
-            const float u0 = jmap (wear.nextFloat(), ribStart, ribEnd - 0.05f);
-            const float u1 = u0 + 0.01f + 0.05f * wear.nextFloat();
-            const auto p0 = map (u0, t * halfAt (u0)), p1 = map (u1, t * halfAt (u1));
-            g.setColour (Colour (0xffd8d9d6).withAlpha (0.35f + 0.4f * wear.nextFloat()));
-            g.drawLine ({ p0.translated (-0.4f, -0.8f), p1.translated (-0.4f, -0.8f) }, w * 0.35f);
+            const float x = jmap (chips.nextFloat(), pL + 10.0f, pMain);
+            const bool topSide = chips.nextBool();
+            const float edge = half (x) - (2.0f + 16.0f * chips.nextFloat() * chips.nextFloat());
+            const auto c = map (x, lcy + (topSide ? -edge : edge));
+            Path blob;
+            const float r = 1.5f + 5.0f * chips.nextFloat() * chips.nextFloat();
+            for (int k = 0; k < 9; ++k)
+            {
+                const float a = MathConstants<float>::twoPi * (float) k / 9.0f;
+                const float rr = r * (0.6f + 0.8f * chips.nextFloat());
+                const Point<float> pt { c.x + std::cos (a) * rr * 1.8f, c.y + std::sin (a) * rr };
+                if (k == 0) blob.startNewSubPath (pt); else blob.lineTo (pt);
+            }
+            blob.closeSubPath();
+            g.setColour (worn.darker (0.25f).withAlpha (0.35f + 0.3f * chips.nextFloat()));
+            g.fillPath (blob);
         }
     }
 
-    // transverse ribs on the toe
+    // ---- lengthwise-ribbed field ----------------------------------------------------
     {
-        Graphics::ScopedSaveState s (g);
-        Path toeField = shape;
-        toeField.applyTransform (AffineTransform::scale (0.93f, 0.86f, shape.getBounds().getCentreX(),
-                                                         shape.getBounds().getCentreY()));
-        g.reduceClipRegion (toeField);
+        // the ribs run parallel; the plate tapers, so the side rims get narrower towards the heel
+        const float x0 = pL + Geo::rimEnd, x1 = pMain;
+        auto fieldHalf = [&] (float) { return Geo::plateHalf - Geo::rim; };
 
-        const int numToe = 8;
-        for (int r = 0; r < numToe; ++r)
+        Path field;
+        for (int i = 0; i <= 24; ++i)
         {
-            const float u = jmap ((float) r, 0.0f, (float) (numToe - 1), uToe - 0.02f, 0.97f);
-            const float hw = halfAt (u);
+            const float x = jmap ((float) i / 24, x0, x1);
+            const auto pt = map (x, lcy - fieldHalf (x));
+            if (i == 0) field.startNewSubPath (pt); else field.lineTo (pt);
+        }
+        for (int i = 24; i >= 0; --i)
+        {
+            const float x = jmap ((float) i / 24, x0, x1);
+            field.lineTo (map (x, lcy + fieldHalf (x)));
+        }
+        field.closeSubPath();
+
+        g.setColour (groove);
+        g.fillPath (field);
+
+        Graphics::ScopedSaveState clip (g);
+        g.reduceClipRegion (field);
+        const int numRibs = 26;
+        const float spacing = 2.0f * fieldHalf (x0) / (float) numRibs;
+        for (int r = 0; r < numRibs; ++r)
+        {
+            const float t = ((float) r + 0.5f) / (float) numRibs * 2.0f - 1.0f;     // -1 .. 1 across
+            const float ex0 = x0 + spacing * 0.45f, ex1 = x1 - spacing * 0.45f;
+            auto along = [&] (float k) { const float x = jmap (k, ex0, ex1); return map (x, lcy + t * fieldHalf (x)); };
+
             Path rib;
-            rib.startNewSubPath (map (u, -hw));
-            rib.lineTo (map (u, hw));
-            const float w = 6.5f;
-            g.setColour (Colours::black.withAlpha (0.55f));
-            g.strokePath (rib, PathStrokeType (w), AffineTransform::translation (1.8f, 0.6f));
-            g.setColour (castGrey.darker (0.15f));
-            g.strokePath (rib, PathStrokeType (w * 0.8f));
-            g.setColour (ribTop.withAlpha (0.7f));
-            g.strokePath (rib, PathStrokeType (w * 0.28f), AffineTransform::translation (-0.9f, 0.0f));
+            for (int i = 0; i <= 20; ++i)
+            {
+                const auto pt = along ((float) i / 20.0f);
+                if (i == 0) rib.startNewSubPath (pt); else rib.lineTo (pt);
+            }
+            // wear is heaviest down the middle, where the foot goes
+            const float wearAmount = 0.35f + 0.65f * (1.0f - std::abs (t));
+            drawRib (g, rib, spacing * 0.76f, { 0.0f, -spacing * 0.16f }, wear, along, wearAmount);
+
+            // drop-shaped ends where the casting fills the rib ends
+            for (float k : { 0.0f, 1.0f })
+            {
+                const auto e = along (k);
+                g.setColour (ribGrey.darker (0.1f));
+                g.fillEllipse (Rectangle<float> (spacing * 0.72f, spacing * 0.72f).withCentre (e));
+            }
         }
+        g.setOpacity (0.3f);
+        g.drawImage (texture, getLocalBounds().toFloat());
+    }
+
+    // ---- cross-ribbed heel field ----------------------------------------------------
+    {
+        const auto field = heelField();
+        g.setColour (groove.interpolatedWith (plateGrey, 0.35f));
+        g.fillPath (field);
+
+        Graphics::ScopedSaveState s (g);
+        g.reduceClipRegion (field);
+
+        constexpr float heelRim = 7.0f;
+        const float xEnd = pRcx + Geo::plateR - heelRim;
+        const int numRibs = 11;
+        const float spacing = (xEnd - pHeel) / (float) numRibs;
+        for (int r = 0; r < numRibs; ++r)
+        {
+            const float x = pHeel + spacing * ((float) r + 0.5f);
+            const float hh = (x <= pRcx ? half (x) - heelRim
+                                        : std::sqrt (jmax (0.0f, square (Geo::plateR - heelRim) - square (x - pRcx))))
+                             - spacing * 0.45f;
+            if (hh <= 2.0f)
+                continue;
+            auto along = [&] (float k) { return map (x, lcy + jmap (k, -hh, hh)); };
+
+            Path rib;
+            for (int i = 0; i <= 10; ++i)
+            {
+                const auto pt = along ((float) i / 10.0f);
+                if (i == 0) rib.startNewSubPath (pt); else rib.lineTo (pt);
+            }
+            drawRib (g, rib, spacing * 0.64f, { -spacing * 0.14f, 0.0f }, wear, along, 1.0f);
+        }
+        g.setOpacity (0.3f);
+        g.drawImage (texture, getLocalBounds().toFloat());
     }
 }
 
 //==============================================================================
-//  Toggle switch
+//  Toggle switch (seen from above)
 //==============================================================================
 ToggleSwitch::ToggleSwitch() : Button ("Wow / Yoy")
 {
     setClickingTogglesState (true);
     setMouseCursor (MouseCursor::PointingHandCursor);
-    setTooltip ("Up = yoy-yoy, down = bow-wow");
+    setTooltip ("Lever towards the pedal = yoy-yoy, towards the end = bow-wow");
 }
 
 static void drawChromeDisc (Graphics& g, Point<float> c, float r, bool knurled)
@@ -313,56 +403,73 @@ static void drawChromeDisc (Graphics& g, Point<float> c, float r, bool knurled)
         for (int i = 0; i < 48; ++i)
         {
             const float a = MathConstants<float>::twoPi * (float) i / 48.0f;
-            g.drawLine (c.x + std::cos (a) * r * 0.86f, c.y + std::sin (a) * r * 0.86f,
-                        c.x + std::cos (a) * r,         c.y + std::sin (a) * r, 1.0f);
+            g.drawLine (c.x + std::cos (a) * r * 0.84f, c.y + std::sin (a) * r * 0.84f,
+                        c.x + std::cos (a) * r,         c.y + std::sin (a) * r, 0.8f);
         }
     }
 
     g.setColour (Colours::black.withAlpha (0.6f));
-    g.drawEllipse (Rectangle<float> (r * 2, r * 2).withCentre (c), 1.0f);
+    g.drawEllipse (Rectangle<float> (r * 2, r * 2).withCentre (c), 0.8f);
 }
 
 void ToggleSwitch::paintButton (Graphics& g, bool highlighted, bool)
 {
-    const auto b = getLocalBounds().toFloat();
-    const auto c = b.getCentre();
-    const float r = jmin (b.getWidth(), b.getHeight() * 0.5f) * 0.42f;
-
-    // bushing: knurled ring + hex nut + threaded sleeve
-    DropShadow (Colours::black.withAlpha (0.7f), 6, { 2, 3 })
-        .drawForPath (g, [&] { Path p; p.addEllipse (Rectangle<float> (r * 2, r * 2).withCentre (c)); return p; }());
-    drawChromeDisc (g, c, r, true);
-    drawChromeDisc (g, c, r * 0.62f, false);
-
-    // lever: foreshortened bat handle pointing up (yoy) or down (wow)
+    const auto c = getLocalBounds().toFloat().getCentre();
     const bool up = getToggleState();
-    const float dir = up ? -1.0f : 1.0f;
-    const float lenL = r * 2.2f;
-    const auto tip = c.translated (0.0f, dir * lenL);
+
+    // threaded bushing + knurled nut, seen edge-on as they stick out of the end face
+    auto metal = [&] (Rectangle<float> r)
+    {
+        ColourGradient cg (Colour (0xff505154), r.getX(), r.getY(), Colour (0xff3a3b3d), r.getX(), r.getBottom(), false);
+        cg.addColour (0.35, Colour (0xfff0f0ee));
+        cg.addColour (0.55, Colour (0xffa9aaac));
+        g.setGradientFill (cg);
+        g.fillRoundedRectangle (r, 1.0f);
+        g.setColour (Colours::black.withAlpha (0.5f));
+        g.drawRoundedRectangle (r, 1.0f, 0.6f);
+    };
+
+    const auto nut    = Rectangle<float> (6.0f, 22.0f).withCentre ({ c.x + 6.0f, c.y });
+    const auto sleeve = Rectangle<float> (7.0f, 12.0f).withCentre ({ c.x - 0.5f, c.y });
+    DropShadow (Colours::black.withAlpha (0.7f), 4, { 1, 3 })
+        .drawForPath (g, [&] { Path p; p.addRectangle (nut.getUnion (sleeve)); return p; }());
+    metal (nut);
+    g.setColour (Colours::black.withAlpha (0.35f));
+    for (float y = nut.getY() + 2.0f; y < nut.getBottom() - 1.0f; y += 2.0f)
+        g.drawHorizontalLine ((int) y, nut.getX() + 0.5f, nut.getRight() - 0.5f);
+    metal (sleeve);
+    g.setColour (Colours::black.withAlpha (0.3f));
+    for (float x = sleeve.getX() + 1.5f; x < sleeve.getRight(); x += 1.6f)
+        g.drawVerticalLine ((int) x, sleeve.getY() + 1.0f, sleeve.getBottom() - 1.0f);
+
+    // lever: up (towards the viewer) looks short, down reaches further out
+    const float len = up ? 9.0f : 19.0f;
+    const auto base = Point<float> (sleeve.getX() + 1.0f, c.y);
+    const auto tip  = base.translated (-len, up ? -1.5f : 1.5f);
 
     Path lever;
-    lever.startNewSubPath (c.translated (-r * 0.22f, 0));
-    lever.lineTo (tip.translated (-r * 0.12f, 0));
-    lever.lineTo (tip.translated ( r * 0.12f, 0));
-    lever.lineTo (c.translated ( r * 0.22f, 0));
+    lever.startNewSubPath (base.translated (0, -2.4f));
+    lever.lineTo (tip.translated (0, -1.3f));
+    lever.lineTo (tip.translated (0,  1.3f));
+    lever.lineTo (base.translated (0, 2.4f));
     lever.closeSubPath();
-
-    DropShadow (Colours::black.withAlpha (0.8f), 5, { 3, up ? 2 : 5 }).drawForPath (g, lever);
-    g.setGradientFill (ColourGradient (Colour (0xffffffff), c.x - r * 0.2f, 0,
-                                       Colour (0xff5a5b5e), c.x + r * 0.25f, 0, false));
+    DropShadow (Colours::black.withAlpha (0.75f), 3, { 2, up ? 6 : 3 }).drawForPath (g, lever);
+    g.setGradientFill (ColourGradient (Colours::white, 0, c.y - 2.4f, Colour (0xff4f5054), 0, c.y + 2.4f, false));
     g.fillPath (lever);
 
-    const auto ball = Rectangle<float> (r * 0.62f, r * 0.62f).withCentre (tip);
-    g.setGradientFill (ColourGradient (Colours::white, ball.getX() + ball.getWidth() * 0.3f, ball.getY() + ball.getHeight() * 0.3f,
-                                       Colour (0xff505154), ball.getRight(), ball.getBottom(), true));
+    // brass ball
+    const float br = up ? 4.4f : 3.7f;
+    const auto ball = Rectangle<float> (br * 2.0f, br * 2.0f).withCentre (tip);
+    g.setGradientFill (ColourGradient (Colour (0xfff3dca6), ball.getX() + br * 0.6f, ball.getY() + br * 0.5f,
+                                       Colour (0xff5a3f1c), ball.getRight(), ball.getBottom(), true));
     g.fillEllipse (ball);
-    g.setColour (Colours::black.withAlpha (0.5f));
-    g.drawEllipse (ball, 0.8f);
+    g.setColour (Colours::black.withAlpha (0.45f));
+    g.drawEllipse (ball, 0.6f);
 
     if (highlighted)
     {
-        g.setColour (cream.withAlpha (0.12f));
-        g.fillEllipse (Rectangle<float> (r * 2.4f, r * 2.4f).withCentre (c));
+        g.setColour (cream.withAlpha (0.10f));
+        g.fillEllipse (getLocalBounds().toFloat().reduced (4.0f));
     }
 }
 

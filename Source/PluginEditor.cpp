@@ -4,8 +4,7 @@ using namespace juce;
 
 namespace
 {
-    constexpr float bodyCy    = 165.0f;   // centre line of the pedal (logical px)
-    constexpr int   texScale  = 2;        // hammertone resolution vs. logical px
+        constexpr int   texScale  = 2;        // hammertone resolution vs. logical px
 }
 
 //==============================================================================
@@ -72,7 +71,7 @@ GrowlWahAudioProcessorEditor::Panel::Panel (GrowlWahAudioProcessor& p)
     };
 
     // the heel/toe gauge on the base plate follows the treadle
-    treadle.onValueChange = [this] { repaint (360, 390, 260, 40); };
+    treadle.onValueChange = [this] { repaint (380, 440, 240, 40); };
 
     setSize (PedalArt::width, PedalArt::height);
 }
@@ -82,69 +81,124 @@ GrowlWahAudioProcessorEditor::Panel::~Panel()
     setLookAndFeel (nullptr);
 }
 
+//==============================================================================
+//  Body outline: square-ish head end with big rounded corners, straight sides
+//  tapering to the rounded heel end (a long "teardrop", as on the real casting).
+//==============================================================================
+static Point<float> bodyTangent (bool top)
+{
+    using namespace PedalArt::Geo;
+    // tangent from the head-end corner to the heel circle
+    const Point<float> a { bodyLeft + bodyCorner, cy + (top ? -bodyHalf : bodyHalf) };
+    const Point<float> c { roundCx, cy };
+    const float d = a.getDistanceFrom (c);
+    const float base = std::atan2 (a.y - c.y, a.x - c.x);
+    const float off  = std::acos (bodyR / d);
+    const float ang  = top ? base + off : base - off;
+    return c + Point<float> (std::cos (ang), std::sin (ang)) * bodyR;
+}
+
+static float bodyEdgeY (float x, bool top)
+{
+    using namespace PedalArt::Geo;
+    const Point<float> a { bodyLeft + bodyCorner, cy + (top ? -bodyHalf : bodyHalf) };
+    const auto t = bodyTangent (top);
+    return jmap (x, a.x, t.x, a.y, t.y);
+}
+
 Path GrowlWahAudioProcessorEditor::Panel::bodyOutline() const
 {
-    // Tapered casting: wide square-ish heel/head end on the left, round toe on the right.
-    const float left = 20.0f, halfL = 130.0f, corner = 30.0f;
-    const float toeCx = 688.0f, toeR = 96.0f;
+    using namespace PedalArt::Geo;
+    const auto tTop = bodyTangent (true), tBot = bodyTangent (false);
+    const float aTop = std::atan2 (tTop.x - roundCx, -(tTop.y - cy));   // JUCE arc angles: clockwise from 12 o'clock
+    const float aBot = std::atan2 (tBot.x - roundCx, -(tBot.y - cy));
 
     Path p;
-    p.startNewSubPath (left + corner, bodyCy - halfL);
-    p.lineTo (toeCx, bodyCy - toeR);
-    p.addCentredArc (toeCx, bodyCy, toeR, toeR, 0.0f, 0.0f, MathConstants<float>::pi);
-    p.lineTo (left + corner, bodyCy + halfL);
-    p.quadraticTo (left, bodyCy + halfL, left, bodyCy + halfL - corner);
-    p.lineTo (left, bodyCy - halfL + corner);
-    p.quadraticTo (left, bodyCy - halfL, left + corner, bodyCy - halfL);
+    p.startNewSubPath (bodyLeft + bodyCorner, cy - bodyHalf);
+    p.lineTo (tTop);
+    p.addCentredArc (roundCx, cy, bodyR, bodyR, 0.0f, aTop, aBot + MathConstants<float>::twoPi * (aBot < aTop ? 1.0f : 0.0f));
+    p.lineTo (bodyLeft + bodyCorner, cy + bodyHalf);
+    const float cyR = 72.0f;     // the nose is rounded more along the length than across
+    p.cubicTo (bodyLeft + bodyCorner * 0.45f, cy + bodyHalf, bodyLeft, cy + bodyHalf - cyR * 0.45f, bodyLeft, cy + bodyHalf - cyR);
+    p.lineTo (bodyLeft, cy - bodyHalf + cyR);
+    p.cubicTo (bodyLeft, cy - bodyHalf + cyR * 0.45f, bodyLeft + bodyCorner * 0.45f, cy - bodyHalf, bodyLeft + bodyCorner, cy - bodyHalf);
     p.closeSubPath();
     return p;
 }
 
 Path GrowlWahAudioProcessorEditor::Panel::headOutline() const
 {
-    // Raised head block with chamfered corners (houses the switch and the logo).
-    const float l = 32.0f, r = 210.0f, t = bodyCy - 116.0f, b = bodyCy + 116.0f, ch = 16.0f;
+    using namespace PedalArt::Geo;
     Path p;
-    p.startNewSubPath (l + ch, t);
-    p.lineTo (r - 6.0f, t + 4.0f);
-    p.lineTo (r, t + 10.0f);
-    p.lineTo (r, b - 10.0f);
-    p.lineTo (r - 6.0f, b - 4.0f);
-    p.lineTo (l + ch, b);
-    p.lineTo (l, b - ch);
-    p.lineTo (l, t + ch);
-    p.closeSubPath();
+    p.addRoundedRectangle (headLeft, cy - headHalf, headRight - headLeft, headHalf * 2.0f,
+                           14.0f, 14.0f, true, false, true, false);
     return p;
 }
 
 void GrowlWahAudioProcessorEditor::Panel::resized()
 {
+    using namespace PedalArt::Geo;
     bodyTexture = PedalArt::makeHammertone (getWidth() * texScale, getHeight() * texScale,
-                                            8.0f * texScale, PedalArt::castGrey, 0x5ca11eU);
+                                            4.6f * texScale, 3.4f, 0x5ca11eU);
     headTexture = PedalArt::makeHammertone (getWidth() * texScale, getHeight() * texScale,
-                                            6.5f * texScale, PedalArt::castGrey.brighter (0.12f), 0x0b0e55U);
+                                            3.4f * texScale, 2.2f, 0x0b0e55U);
 
-    treadle.setBounds (206, (int) bodyCy - 132, 572, 264);
-    modeSwitch.setBounds (40, (int) bodyCy - 12, 60, 130);
+    treadle.setBounds ((int) plateLeft - 16, (int) cy - 132, 690, 264);
+    modeSwitch.setBounds ((int) switchX - 26, (int) switchY - 26, 52, 52);
 
-    volumeKnob.setBounds    (70,  350, 110, 86);
-    impedanceKnob.setBounds (230, 350, 150, 86);
-    bypassSwitch.setBounds  (620, 354, 150, 74);
+    volumeKnob.setBounds    (70,  404, 110, 72);
+    impedanceKnob.setBounds (230, 404, 150, 72);
+    bypassSwitch.setBounds  (620, 404, 150, 62);
+}
+
+static void drawRotatedText (Graphics& g, const String& text, const Font& font, Point<float> centre,
+                             float angle, Colour colour, float stroke = 0.0f)
+{
+    GlyphArrangement ga;
+    ga.addLineOfText (font, text, 0.0f, 0.0f);
+    Path p;
+    ga.createPath (p);
+    const auto b = p.getBounds();
+    p.applyTransform (AffineTransform::translation (-b.getCentreX(), -b.getCentreY())
+                          .rotated (angle).translated (centre));
+
+    g.setColour (Colours::black.withAlpha (0.45f));                      // paint sits in the texture
+    g.fillPath (p, AffineTransform::translation (0.6f, 0.8f));
+    g.setColour (colour);
+    g.fillPath (p);
+    if (stroke > 0.0f)
+        g.strokePath (p, PathStrokeType (stroke));
 }
 
 void GrowlWahAudioProcessorEditor::Panel::paint (Graphics& g)
 {
     using namespace PedalArt;
+    using namespace PedalArt::Geo;
     const auto bounds = getLocalBounds().toFloat();
 
-    // ---- workbench ---------------------------------------------------------------
-    g.setGradientFill (ColourGradient (bench.brighter (0.25f), bounds.getCentreX(), 120.0f,
-                                       bench.darker (0.4f), 0.0f, bounds.getBottom(), true));
+    // ---- background ---------------------------------------------------------------
+    g.setGradientFill (ColourGradient (bench.brighter (0.22f), bounds.getCentreX(), 150.0f,
+                                       bench.darker (0.45f), 0.0f, bounds.getBottom(), true));
     g.fillAll();
 
-    // ---- base plate (where the extra plug-in controls live) ------------------------
+    // ---- cable leaving the side of the casting (under everything) ------------------
     {
-        const auto plateR = Rectangle<float> (14.0f, 324.0f, bounds.getWidth() - 28.0f, 116.0f);
+        const float x = 300.0f, y = bodyEdgeY (x, false);
+        Path cable;
+        cable.startNewSubPath (x, y - 6.0f);
+        cable.cubicTo (x + 2.0f, y + 30.0f, x - 30.0f, y + 40.0f, x - 70.0f, 420.0f);
+        DropShadow (Colours::black.withAlpha (0.7f), 6, { 2, 4 }).drawForPath (g, [&] { Path s; PathStrokeType (9.0f).createStrokedPath (s, cable); return s; }());
+        g.setColour (Colour (0xff7d8283));
+        g.strokePath (cable, PathStrokeType (9.0f, PathStrokeType::curved, PathStrokeType::rounded));
+        g.setColour (Colours::white.withAlpha (0.25f));
+        g.strokePath (cable, PathStrokeType (2.5f), AffineTransform::translation (-2.0f, 0.0f));
+        g.setColour (Colour (0xff2a2b2c));                                  // grommet
+        g.fillRoundedRectangle (Rectangle<float> (16.0f, 10.0f).withCentre ({ x, y + 2.0f }), 3.0f);
+    }
+
+    // ---- base plate (the plug-in's extra controls) --------------------------------
+    {
+        const auto plateR = Rectangle<float> (14.0f, 378.0f, bounds.getWidth() - 28.0f, 94.0f);
         g.setColour (Colours::black.withAlpha (0.5f));
         g.fillRoundedRectangle (plateR.translated (0, 3), 8.0f);
         g.setGradientFill (ColourGradient (plate.brighter (0.15f), 0, plateR.getY(),
@@ -153,7 +207,6 @@ void GrowlWahAudioProcessorEditor::Panel::paint (Graphics& g)
         g.setColour (Colours::white.withAlpha (0.07f));
         g.drawRoundedRectangle (plateR.reduced (0.5f), 8.0f, 1.0f);
 
-        // screws
         for (auto pt : { plateR.getTopLeft().translated (12, 12), plateR.getTopRight().translated (-12, 12),
                          plateR.getBottomLeft().translated (12, -12), plateR.getBottomRight().translated (-12, -12) })
         {
@@ -165,17 +218,12 @@ void GrowlWahAudioProcessorEditor::Panel::paint (Graphics& g)
 
         g.setColour (cream.withAlpha (0.8f));
         g.setFont (FontOptions (11.5f, Font::bold));
-        g.drawText ("VOLUME",    volumeKnob.getBounds().withY (334).withHeight (16), Justification::centred);
-        g.drawText ("IMPEDANCE", impedanceKnob.getBounds().withY (334).withHeight (16), Justification::centred);
-        g.drawText ("BYPASS",    bypassSwitch.getBounds().withY (334).withHeight (16), Justification::centred);
+        g.drawText ("VOLUME",    volumeKnob.getBounds().withY (387).withHeight (16), Justification::centred);
+        g.drawText ("IMPEDANCE", impedanceKnob.getBounds().withY (387).withHeight (16), Justification::centred);
+        g.drawText ("BYPASS",    bypassSwitch.getBounds().withY (387).withHeight (16), Justification::centred);
 
-        // maker's line + heel/toe gauge, centre of the plate
-        const auto badge = Rectangle<float> (400.0f, 344.0f, 200.0f, 84.0f);
-        g.setColour (cream.withAlpha (0.9f));
-        g.setFont (scriptFont (34.0f));
-        g.drawText ("Growl-Wah", badge.withHeight (40.0f), Justification::centred);
-
-        const auto gauge = Rectangle<float> (430.0f, 398.0f, 140.0f, 6.0f);
+        // heel/toe gauge
+        const auto gauge = Rectangle<float> (440.0f, 425.0f, 120.0f, 6.0f);
         const float v = (float) treadle.getNormalisableRange().convertTo0to1 (treadle.getValue());
         g.setColour (Colours::black.withAlpha (0.6f));
         g.fillRoundedRectangle (gauge, 3.0f);
@@ -185,80 +233,98 @@ void GrowlWahAudioProcessorEditor::Panel::paint (Graphics& g)
         g.fillEllipse (Rectangle<float> (10.0f, 10.0f).withCentre ({ gauge.getX() + 3.0f + (gauge.getWidth() - 6.0f) * v, gauge.getCentreY() }));
         g.setFont (FontOptions (10.0f, Font::bold));
         g.setColour (cream.withAlpha (0.6f));
+        g.drawText ("PEDAL", gauge.translated (0, -24.0f).withHeight (14.0f), Justification::centred);
         g.drawText ("HEEL", gauge.withX (gauge.getX() - 46.0f).withWidth (40.0f).withSizeKeepingCentre (40.0f, 14.0f), Justification::centredRight);
         g.drawText ("TOE",  gauge.withX (gauge.getRight() + 6.0f).withWidth (40.0f).withSizeKeepingCentre (40.0f, 14.0f), Justification::centredLeft);
         g.drawText (treadle.getTextFromValue (treadle.getValue()), gauge.translated (0, 10.0f).withHeight (14.0f), Justification::centred);
     }
 
-    // ---- cast body -------------------------------------------------------------------
+    // ---- cast body ----------------------------------------------------------------
     const auto body = bodyOutline();
+    DropShadow (Colours::black.withAlpha (0.85f), 16, { 3, 9 }).drawForPath (g, body);
 
-    DropShadow (Colours::black.withAlpha (0.85f), 18, { 4, 14 }).drawForPath (g, body);
+    // bits on the side of the casting: screw, small knob, bronze plate
     {
-        // side wall (thickness of the casting)
-        Path wall = body;
-        wall.applyTransform (AffineTransform::translation (0.0f, 11.0f));
-        g.setGradientFill (ColourGradient (castDark, 0, bodyCy, Colour (0xff1e1f20), 0, bodyCy + 140.0f, false));
-        g.fillPath (wall);
+        auto onTop = [] (float x) { return bodyEdgeY (x, true); };
+        g.setColour (Colour (0xff2f3031));
+        g.fillEllipse (Rectangle<float> (9.0f, 9.0f).withCentre ({ 180.0f, onTop (180.0f) - 1.0f }));
+        g.setColour (Colours::white.withAlpha (0.35f));
+        g.drawEllipse (Rectangle<float> (9.0f, 9.0f).withCentre ({ 180.0f, onTop (180.0f) - 1.0f }), 0.8f);
+        g.setColour (Colour (0xff3a3b3c));
+        g.fillRoundedRectangle (Rectangle<float> (9.0f, 7.0f).withCentre ({ 248.0f, onTop (248.0f) - 2.0f }), 2.0f);
+        g.setGradientFill (ColourGradient (Colour (0xffc9a86a), 300.0f, onTop (300.0f) - 6.0f,
+                                           Colour (0xff6e5530), 300.0f, onTop (300.0f) + 2.0f, false));
+        g.fillRoundedRectangle (Rectangle<float> (300.0f, onTop (316.0f) - 6.0f, 32.0f, 8.0f), 1.5f);
     }
+
     {
         Graphics::ScopedSaveState s (g);
         g.reduceClipRegion (body);
+        g.setColour (shell);
+        g.fillPath (body);
         g.drawImage (bodyTexture, bounds);
-        // gentle curvature: lighter in the middle, darker towards the edges
-        g.setGradientFill (ColourGradient (Colours::white.withAlpha (0.08f), 400, bodyCy - 40,
-                                           Colours::black.withAlpha (0.35f), 400, bodyCy + 150, true));
+
+        // the shell rolls over towards the floor: lit shoulder, dark outer edge
+        g.setColour (Colours::white.withAlpha (0.09f));
+        g.strokePath (body, PathStrokeType (40.0f));
+        g.setColour (Colours::white.withAlpha (0.07f));
+        g.strokePath (body, PathStrokeType (22.0f));
+        g.setColour (Colours::black.withAlpha (0.30f));
+        g.strokePath (body, PathStrokeType (12.0f));
+        g.setGradientFill (ColourGradient (Colours::white.withAlpha (0.06f), 300.0f, cy - 120.0f,
+                                           Colours::black.withAlpha (0.25f), 300.0f, cy + 150.0f, false));
         g.fillPath (body);
     }
-    g.setColour (Colours::white.withAlpha (0.28f));
-    g.strokePath (body, PathStrokeType (1.4f), AffineTransform::translation (0, -0.5f));
+    g.setColour (Colours::white.withAlpha (0.18f));
+    g.strokePath (body, PathStrokeType (1.0f), AffineTransform::translation (0, -0.5f));
 
-    // slot where the treadle meets the head
-    g.setColour (Colours::black.withAlpha (0.8f));
-    g.fillRoundedRectangle (Rectangle<float> (210.0f, bodyCy - 108.0f, 14.0f, 216.0f), 4.0f);
-
-    // ---- head block ------------------------------------------------------------------
+    // ---- head block: flat top face (logo) + rounded end face (switch, labels) -------
     const auto head = headOutline();
-    DropShadow (Colours::black.withAlpha (0.7f), 10, { 4, 6 }).drawForPath (g, head);
+    DropShadow (Colours::black.withAlpha (0.7f), 8, { 3, 5 }).drawForPath (g, head);
+    const auto endFace = Rectangle<float> (headLeft, cy - headHalf, slopeEdge - headLeft, headHalf * 2.0f);
     {
         Graphics::ScopedSaveState s (g);
         g.reduceClipRegion (head);
-        g.drawImage (headTexture, bounds);
-        g.setGradientFill (ColourGradient (Colours::white.withAlpha (0.10f), 60, bodyCy - 110,
-                                           Colours::black.withAlpha (0.25f), 200, bodyCy + 120, false));
+        g.setColour (headGrey);
         g.fillPath (head);
-    }
-    g.setColour (Colours::white.withAlpha (0.35f));
-    g.strokePath (head, PathStrokeType (1.3f));
-    {
-        Path inner = head;
-        inner.applyTransform (AffineTransform::scale (0.9f, 0.93f, 121.0f, bodyCy));
-        g.setColour (Colours::black.withAlpha (0.18f));
-        g.strokePath (inner, PathStrokeType (1.0f));
-    }
+        g.drawImage (headTexture, bounds);
 
-    // logo: cream script with a dark "engraved" offset
-    {
-        const auto logoArea = Rectangle<float> (36.0f, bodyCy - 106.0f, 172.0f, 70.0f);
-        g.setFont (scriptFont (50.0f));
-        g.setColour (Colours::black.withAlpha (0.55f));
-        g.drawText (logoText, logoArea.translated (1.2f, 1.8f), Justification::centred);
-        g.setColour (cream);
-        g.drawText (logoText, logoArea, Justification::centred);
-    }
+        // top face: slight falloff towards the bottom
+        g.setGradientFill (ColourGradient (Colours::white.withAlpha (0.04f), slopeEdge, cy - headHalf,
+                                           Colours::black.withAlpha (0.22f), headRight, cy + headHalf, false));
+        g.fillRect (Rectangle<float> (slopeEdge, cy - headHalf, headRight - slopeEdge, headHalf * 2.0f));
 
-    // switch labels: lowercase, like the original's painted lettering
+        // end face: rolls away from the viewer like a cylinder -> darker, smoother,
+        // a soft highlight just past the edge with the top face
+        g.setColour (Colour (0xff3c3e3f).withAlpha (0.88f));
+        g.fillRect (endFace);
+        g.setOpacity (0.35f);
+        g.drawImage (headTexture, bounds);
+        g.setOpacity (1.0f);
+        ColourGradient roll (Colours::black.withAlpha (0.55f), headLeft, 0, Colours::black.withAlpha (0.0f), slopeEdge, 0, false);
+        roll.addColour (0.72, Colours::white.withAlpha (0.10f));
+        roll.addColour (0.86, Colours::white.withAlpha (0.20f));
+        g.setGradientFill (roll);
+        g.fillRect (endFace);
+
+        // the edge between the faces, worn bright
+        g.setColour (Colours::white.withAlpha (0.30f));
+        g.drawLine (slopeEdge, cy - headHalf + 3.0f, slopeEdge, cy + headHalf - 3.0f, 1.4f);
+    }
+    g.setColour (Colours::white.withAlpha (0.30f));
+    g.strokePath (head, PathStrokeType (1.1f), AffineTransform::translation (-0.4f, -0.5f));
+    g.setColour (Colours::black.withAlpha (0.55f));
+    g.strokePath (head, PathStrokeType (1.0f), AffineTransform::translation (0.6f, 0.8f));
+
+    // logo on the top face: engraved-looking cream script reading along the pedal
+    drawRotatedText (g, logoText, scriptFont (56.0f), { (slopeEdge + headRight) * 0.5f + 2.0f, cy + 4.0f },
+                     MathConstants<float>::halfPi, cream, 0.6f);
+
+    // labels on the end face: "yoy-yoy" next to the top face, "bow-wow" towards the floor
     {
-        g.setFont (FontOptions (15.0f, Font::bold));
-        const auto drawLabel = [&] (const char* text, Rectangle<float> r, bool active)
-        {
-            g.setColour (Colours::black.withAlpha (0.5f));
-            g.drawText (text, r.translated (0.8f, 1.2f), Justification::centredLeft);
-            g.setColour (active ? cream : cream.withAlpha (0.55f));
-            g.drawText (text, r, Justification::centredLeft);
-        };
         const bool yoy = modeSwitch.getToggleState();
-        drawLabel ("yoy-yoy", { 104.0f, bodyCy - 4.0f,  100.0f, 20.0f }, yoy);
-        drawLabel ("bow-wow", { 104.0f, bodyCy + 84.0f, 100.0f, 20.0f }, ! yoy);
+        const Font f (FontOptions (10.0f, Font::bold));
+        drawRotatedText (g, "yoy-yoy", f, { 56.0f, cy + 4.0f }, MathConstants<float>::halfPi, yoy ? cream : cream.withAlpha (0.55f));
+        drawRotatedText (g, "bow-wow", f, { 41.0f, cy + 4.0f }, MathConstants<float>::halfPi, yoy ? cream.withAlpha (0.55f) : cream);
     }
 }

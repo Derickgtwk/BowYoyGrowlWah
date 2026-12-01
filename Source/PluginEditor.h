@@ -6,9 +6,10 @@
 
 //==============================================================================
 //  Editor drawn to look like the vintage pedal, seen from above:
-//    - hammered grey cast body, head block with script logo
-//    - ribbed treadle  -> "pedal"  (drag up/right = toe down; double-click = 50 %)
-//    - bat toggle      -> "yoy"    (up = yoy-yoy, down = bow-wow)
+//    - hammered grey cast body (teardrop), head block: flat top face with the
+//      script logo, rounded end face with the labels and the toggle
+//    - ribbed treadle  -> "pedal"  (drag up = toe down; double-click = 50 %)
+//    - bat toggle      -> "yoy"    (lever up = yoy-yoy, down = bow-wow)
 //    - base plate with Volume / Impedance knobs and the Bypass stomp + lamp
 //  All artwork is vector / procedural (PedalGraphics), laid out in a fixed
 //  logical space and scaled as a whole, so the window is freely resizable.

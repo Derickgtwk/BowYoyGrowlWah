@@ -8,42 +8,83 @@
 //  at runtime from a fixed random seed, so it looks identical every time and
 //  stays sharp at any window size.
 //
+//  The pedal is seen from above, head (switch + logo) on the left and the
+//  rounded heel end on the right -- the same view as a photo of the real
+//  pedal lying on its side.  Proportions were traced from reference photos.
+//
 //  The editor is laid out in a fixed logical space (PedalArt::width x height);
 //  the editor scales that whole space with an AffineTransform when resized.
 //==============================================================================
 namespace PedalArt
 {
-    constexpr int width  = 800;
-    constexpr int height = 450;
+    constexpr int width  = 820;
+    constexpr int height = 480;
 
-    // Text that appears in script on the head of the pedal.  It deliberately
-    // isn't the original maker's trademark; change it here if you want to.
-    inline const char* logoText = "Bow-Yoy";
+    // Script text painted on the head, as on the original casting.
+    // "Schaller" is a trademark of its owner (see the README disclaimer).
+    inline const char* logoText = "Schaller";
+
+    //==========================================================================
+    //  Geometry (logical px).  x runs from the head (left) to the heel (right).
+    //==========================================================================
+    namespace Geo
+    {
+        constexpr float cy        = 190.0f;     // centre line
+
+        // cast body ("shell")
+        constexpr float bodyLeft  = 42.0f;
+        constexpr float bodyHalf  = 152.0f;     // half-width at the head end
+        constexpr float bodyCorner= 105.0f;
+        constexpr float roundCx   = 699.0f;     // centre of the rounded heel end
+        constexpr float bodyR     = 93.0f;
+
+        // head block
+        constexpr float headLeft  = 30.0f;
+        constexpr float headRight = 127.0f;
+        constexpr float headHalf  = 116.0f;
+        constexpr float slopeEdge = 68.0f;      // edge between the rounded end face and the top face
+
+        // treadle
+        constexpr float plateLeft = 129.0f;
+        constexpr float plateHalf = 115.0f;     // half-width at the head end
+        constexpr float plateR    = 87.0f;      // radius of its rounded heel end
+        constexpr float rim       = 26.0f;      // flat border along the sides of the ribbed field
+        constexpr float rimEnd    = 8.0f;       // ... and at its head end
+        constexpr float mainEnd   = 633.0f;     // end of the lengthwise-ribbed field
+        constexpr float heelStart = 637.0f;     // start of the cross-ribbed heel field
+
+        // toggle switch (on the sloped face, near the top corner)
+        constexpr float switchX   = 40.0f;
+        constexpr float switchY   = cy - 76.0f;
+    }
 
     // ---- palette ----------------------------------------------------------
-    const juce::Colour bench       { 0xff1b1917 };
-    const juce::Colour castGrey    { 0xff7b7d80 };   // hammertone body
-    const juce::Colour castDark    { 0xff3a3b3d };
-    const juce::Colour ribTop      { 0xffa9abad };   // worn, polished rib tops
-    const juce::Colour cream       { 0xffe9dfc4 };   // engraved/painted lettering
-    const juce::Colour plate       { 0xff232220 };
-    const juce::Colour lampRed     { 0xffff3b2a };
+    const juce::Colour bench    { 0xff1c1b19 };
+    const juce::Colour shell    { 0xff5e6163 };   // body casting
+    const juce::Colour headGrey { 0xff7a7c7b };   // head block (lighter, finer finish)
+    const juce::Colour plateGrey{ 0xff6b6e6e };   // treadle rim
+    const juce::Colour groove   { 0xff1d1e1f };
+    const juce::Colour ribGrey  { 0xff7c7e7c };
+    const juce::Colour worn     { 0xffcfd1cd };   // bare aluminium where the paint is worn off
+    const juce::Colour cream    { 0xffece4cf };   // painted lettering
+    const juce::Colour plate    { 0xff232220 };
+    const juce::Colour lampRed  { 0xffff3b2a };
 
-    // Script font for the logo (Yellowtail, Apache 2.0, embedded as binary data).
+    // Script font for the logo (Sacramento, SIL OFL 1.1, embedded as binary data).
     juce::Font scriptFont (float height);
 
     //==========================================================================
-    //  Hammertone finish: Worley (cellular) dimples + fine grain, lit from the
-    //  upper left.  Returned as an opaque greyscale-ish image centred on mid grey
-    //  that is drawn with a clip path and tinted by the caller.
+    //  Hammertone finish: cellular dimples lit from the upper left.  Returned
+    //  as a light/shadow overlay (white or black with alpha) to be drawn over a
+    //  flat base colour, clipped to the part being painted.
     //==========================================================================
-    juce::Image makeHammertone (int w, int h, float cellSize, juce::Colour base, juce::uint32 seed);
+    juce::Image makeHammertone (int w, int h, float cellSize, float strength, juce::uint32 seed);
 
     //==========================================================================
-    //  The treadle.  A juce::Slider (so the parameter attachment, host
-    //  automation, mouse-wheel, double-click-to-reset etc. all keep working)
-    //  that paints itself as the ribbed rocker plate seen from above.
-    //  Drag up/right = toe down (higher wah peak), drag down/left = heel down.
+    //  The treadle.  A juce::Slider (so the parameter attachment, automation,
+    //  mouse-wheel, double-click-to-reset etc. keep working) that paints itself
+    //  as the ribbed cast plate seen from above.
+    //  Drag up = toe down (higher wah peak), drag down = heel down.
     //==========================================================================
     class Treadle final : public juce::Slider
     {
@@ -53,21 +94,20 @@ namespace PedalArt
         void resized() override;
         bool hitTest (int x, int y) override;
 
-        // Outline of the plate at rest, in this component's coordinates.
-        juce::Path outline() const;
-
     private:
-        // "height" of the plate at position u (0 = heel end .. 1 = toe end),
-        // in range -1 .. 1; positive means that end is raised towards the viewer.
-        float lift (float u) const noexcept;
-        juce::Point<float> map (float u, float vAcross) const noexcept;
+        float half (float x) const noexcept;                 // half-width of the plate at local x
+        float lift (float x) const noexcept;                 // -1 .. 1, + = that end raised
+        juce::Point<float> map (float x, float y) const noexcept;
+        juce::Path outline (float inset) const;
+        juce::Path heelField() const;
 
         juce::Image texture;
     };
 
     //==========================================================================
-    //  Bat-handle toggle switch (chrome lever in a knurled bushing).
-    //  ON = lever up = "yoy-yoy", OFF = lever down = "bow-wow".
+    //  Bat-handle toggle on the end face, seen from above: it sticks out of the
+    //  pedal.  ON = lever up (towards the viewer, so it looks short) = "yoy-yoy",
+    //  OFF = lever down (it reaches further out) = "bow-wow".
     //==========================================================================
     class ToggleSwitch final : public juce::Button
     {

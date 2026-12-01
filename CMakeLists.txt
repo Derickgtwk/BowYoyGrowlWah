@@ -42,9 +42,9 @@ target_sources(BowYoyGrowlWah PRIVATE
     Source/PedalGraphics.h
     Source/PedalGraphics.cpp)
 
-# Fonte script do logotipo (Yellowtail, Apache 2.0 - veja Resources/fonts/LICENSE-Yellowtail.txt)
+# Fonte script do logotipo (Sacramento, SIL OFL 1.1 - veja Resources/fonts/LICENSE-Sacramento.txt)
 juce_add_binary_data(BowYoyGrowlWahData
-    SOURCES Resources/fonts/Yellowtail-Regular.ttf)
+    SOURCES Resources/fonts/Sacramento-Regular.ttf)
 
 target_compile_definitions(BowYoyGrowlWah PUBLIC
     JUCE_WEB_BROWSER=0

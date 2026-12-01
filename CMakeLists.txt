@@ -21,7 +21,8 @@ FetchContent_MakeAvailable(JUCE)
 
 # ---- Plugin ------------------------------------------------------------------
 juce_add_plugin(BowYoyGrowlWah
-    COMPANY_NAME                "BowWowDSP"
+    COMPANY_NAME                "derickgtwk"    # nome do desenvolvedor mostrado na DAW
+    BUNDLE_ID                   com.BowWowDSP.BowYoyGrowlWah  # mantido: não muda a identidade do plugin
     PRODUCT_NAME                "Bow-Yoy Growl-Wah"
     PLUGIN_MANUFACTURER_CODE    Bwdp          # 4 caracteres, ao menos 1 maiúscula
     PLUGIN_CODE                 Byyp          # 4 caracteres, ao menos 1 maiúscula

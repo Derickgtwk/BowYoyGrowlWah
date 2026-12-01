@@ -238,7 +238,19 @@ void GrowlWahAudioProcessorEditor::Panel::paintBackdrop (Graphics& g)
     g.setGradientFill (ColourGradient (bench.brighter (0.22f), bounds.getCentreX(), 150.0f,
                                        bench.darker (0.45f), 0.0f, bounds.getBottom(), true));
     g.fillAll();
-    drawPersianRug (g, { 16.0f, 4.0f, bounds.getWidth() - 32.0f, bounds.getHeight() - 8.0f });
+    {
+        // only a corner of a big rug is in view: the pedal is ~30 cm, the rug ~2 m,
+        // so the pattern is drawn large and slightly askew, its edge along the top
+        Graphics::ScopedSaveState s (g);
+        g.addTransform (AffineTransform::scale (1.8f).rotated (-0.035f).translated (-6.0f, 10.0f));
+        drawPersianRug (g, { -300.0f, -8.0f, 1100.0f, 600.0f });
+    }
+    // keep it in the background: dim and vignette so the pedal stays the subject
+    g.setColour (Colours::black.withAlpha (0.28f));
+    g.fillAll();
+    g.setGradientFill (ColourGradient (Colours::transparentBlack, bounds.getCentreX(), bounds.getCentreY() - 60.0f,
+                                       Colours::black.withAlpha (0.5f), 0.0f, bounds.getBottom(), true));
+    g.fillAll();
 
     // ---- cable leaving the side of the casting (under everything) ------------------
     {

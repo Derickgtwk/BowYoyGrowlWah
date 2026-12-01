@@ -370,12 +370,6 @@ void drawPersianRug (Graphics& g, Rectangle<float> r)
         }
     }
 
-    // keep it in the background: dim and vignette so the pedal stays the subject
-    g.setColour (Colours::black.withAlpha (0.28f));
-    g.fillRect (r);
-    g.setGradientFill (ColourGradient (Colours::transparentBlack, r.getCentreX(), r.getCentreY() - 40.0f,
-                                       Colours::black.withAlpha (0.45f), r.getX(), r.getBottom(), true));
-    g.fillRect (r);
 }
 
 //==============================================================================

@@ -14,13 +14,13 @@ The plugin models the original schematic component by component: every resistor,
 
 | Control | Type | Function |
 |---------|------|----------|
-| **Pedal** | treadle | Heel (~380 Hz peak) → toe (~1.75 kHz peak). Drag up = toe down, down = heel down; double-click = 50 % |
-| **Wow / Yoy** | toggle switch | Lever towards the end of the pedal = bow-wow (classic wah) · towards the treadle = yoy-yoy |
+| **Pedal** | treadle | Heel (~380 Hz peak) → toe (~1.75 kHz peak). Drag the treadle up = toe down, down = heel down; hold **Shift** for fine moves; mouse wheel works; double-click = 50 %. The HEEL–TOE slider on the base plate sets it directly |
+| **Wow / Yoy** | toggle switch | Lever up = yoy-yoy, down = bow-wow (classic wah). Clicking anywhere on the pedal's head, or on the BOW-WOW / YOY-YOY readout on the base plate, also flips it |
 | **Volume** | knob | −∞ … +12 dB, 0 dB by default |
 | **Impedance** | stepped knob | What is plugged in: Line / DI, Single-coil, Humbucker, Hot humbucker. The pedal's input is only ~17 kΩ, so passive pickups lose treble, as with the real thing. Loudness is matched across steps |
-| **Bypass** | stomp + lamp | Lamp lit = effect on. Crossfaded; it is also the host's native bypass |
+| **Bypass** | stomp + lamp | Lamp lit = effect on; the label reads BYPASSED in red when off. Crossfaded; it is also the host's native bypass |
 
-The window is resizable (50–200 %); all artwork is drawn in code, so it stays sharp at any size.
+The window is resizable (50–200 %); all artwork is drawn in code, so it stays sharp at any size. The static artwork is cached, so automating the pedal only redraws the treadle.
 
 Mono or stereo, no latency. Like the original pedal, it is 100 % wet.
 

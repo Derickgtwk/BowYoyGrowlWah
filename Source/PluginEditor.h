@@ -8,8 +8,10 @@
 //  Editor drawn to look like the vintage pedal, seen from above:
 //    - hammered grey cast body (teardrop), head block: flat top face with the
 //      script logo, rounded end face with the labels and the toggle
-//    - ribbed treadle  -> "pedal"  (drag up = toe down; double-click = 50 %)
-//    - bat toggle      -> "yoy"    (lever up = yoy-yoy, down = bow-wow)
+//    - ribbed treadle  -> "pedal"  (drag up = toe down; Shift = fine; double-click = 50 %)
+//    - bat toggle      -> "yoy"    (lever up = yoy-yoy, down = bow-wow); clicking
+//      anywhere on the head, or the readout on the plate, also flips it
+//    - plate: BOW-WOW / YOY-YOY readout, heel-toe slider for direct setting
 //    - base plate with Volume / Impedance knobs and the Bypass stomp + lamp
 //  All artwork is vector / procedural (PedalGraphics), laid out in a fixed
 //  logical space and scaled as a whole, so the window is freely resizable.
@@ -40,20 +42,34 @@ private:
         using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
         using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
 
+        void paintBackdrop (juce::Graphics&);
+        void mouseMove (const juce::MouseEvent&) override;
+        void mouseDown (const juce::MouseEvent&) override;
+
         juce::Path bodyOutline() const;
         juce::Path headOutline() const;
+        juce::Rectangle<float> modeRect() const;
+        bool isModeTarget (juce::Point<float>) const;
+
+        struct Backdrop final : juce::Component
+        {
+            std::function<void (juce::Graphics&)> painter;
+            void paint (juce::Graphics& g) override { if (painter) painter (g); }
+        };
 
         PedalArt::LookAndFeel lnf;
         juce::Image bodyTexture, headTexture;
+        Backdrop backdrop;
 
         PedalArt::Treadle      treadle;
         PedalArt::ToggleSwitch modeSwitch;
         PedalArt::BypassSwitch bypassSwitch;
-        juce::Slider volumeKnob, impedanceKnob;
+        juce::Slider volumeKnob, impedanceKnob, pedalSlider;
+        juce::Label pedalReadout;
         juce::TooltipWindow tooltips { this, 700 };
 
         // Attachments must be destroyed BEFORE the controls they point to.
-        std::unique_ptr<SliderAttachment> pedalAttachment, volumeAttachment, impedanceAttachment;
+        std::unique_ptr<SliderAttachment> pedalAttachment, volumeAttachment, impedanceAttachment, pedalSliderAttachment;
         std::unique_ptr<ButtonAttachment> yoyAttachment, bypassAttachment;
     };
 

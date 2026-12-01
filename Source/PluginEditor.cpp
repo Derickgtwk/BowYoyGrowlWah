@@ -42,6 +42,7 @@ GrowlWahAudioProcessorEditor::Panel::Panel (GrowlWahAudioProcessor& p)
     setLookAndFeel (&lnf);
     setOpaque (true);
 
+    treadle.setComponentID ("treadle");
     addAndMakeVisible (treadle);
     addAndMakeVisible (modeSwitch);
     addAndMakeVisible (bypassSwitch);
@@ -64,14 +65,42 @@ GrowlWahAudioProcessorEditor::Panel::Panel (GrowlWahAudioProcessor& p)
     yoyAttachment       = std::make_unique<ButtonAttachment> (state, "yoy",       modeSwitch);
     bypassAttachment    = std::make_unique<ButtonAttachment> (state, "bypass",    bypassSwitch);
 
+    bypassSwitch.onStateChange = [this, last = bypassSwitch.getToggleState()]() mutable
+    {
+        if (bypassSwitch.getToggleState() != last) { last = bypassSwitch.getToggleState(); backdrop.repaint(); }
+    };
+
     // the switch labels are painted by the panel: repaint when the mode flips
     modeSwitch.onStateChange = [this, last = modeSwitch.getToggleState()]() mutable
     {
-        if (modeSwitch.getToggleState() != last) { last = modeSwitch.getToggleState(); repaint(); }
+        if (modeSwitch.getToggleState() != last) { last = modeSwitch.getToggleState(); backdrop.repaint(); }
     };
 
-    // the heel/toe gauge on the base plate follows the treadle
-    treadle.onValueChange = [this] { repaint (380, 440, 240, 40); };
+    // second, absolute pedal control on the base plate (precise mouse setting)
+    pedalSlider.setSliderStyle (Slider::LinearHorizontal);
+    pedalSlider.setTextBoxStyle (Slider::NoTextBox, true, 0, 0);
+    pedalSlider.setDoubleClickReturnValue (true, 0.5);
+    pedalSlider.setTooltip ("Pedal position (click or drag to set it directly)");
+    addAndMakeVisible (pedalSlider);
+    pedalSliderAttachment = std::make_unique<SliderAttachment> (p.getState(), "pedal", pedalSlider);
+
+    // the readout under it follows the pedal (its own component, so the cached
+    // artwork behind it never has to be redrawn during automation)
+    pedalReadout.setFont (FontOptions (11.0f, Font::bold));
+    pedalReadout.setColour (Label::textColourId, PedalArt::cream.withAlpha (0.85f));
+    pedalReadout.setJustificationType (Justification::centred);
+    pedalReadout.setInterceptsMouseClicks (false, false);
+    addAndMakeVisible (pedalReadout);
+    treadle.onValueChange = [this] { pedalReadout.setText ("PEDAL  " + treadle.getTextFromValue (treadle.getValue()), dontSendNotification); };
+    treadle.onValueChange();
+
+    // the static artwork lives in its own cached layer behind the controls, so
+    // automating the pedal only redraws the treadle, never the casting
+    backdrop.painter = [this] (Graphics& g) { paintBackdrop (g); };
+    backdrop.setBufferedToImage (true);
+    backdrop.setInterceptsMouseClicks (false, false);
+    addAndMakeVisible (backdrop);
+    backdrop.toBack();
 
     setSize (PedalArt::width, PedalArt::height);
 }
@@ -143,12 +172,37 @@ void GrowlWahAudioProcessorEditor::Panel::resized()
     headTexture = PedalArt::makeHammertone (getWidth() * texScale, getHeight() * texScale,
                                             3.4f * texScale, 2.2f, 0x0b0e55U);
 
+    backdrop.setBounds (getLocalBounds());
     treadle.setBounds ((int) plateLeft - 16, (int) cy - 132, 690, 264);
     modeSwitch.setBounds ((int) switchX - 26, (int) switchY - 26, 52, 52);
 
+    pedalSlider.setBounds (440, 416, 120, 18);
+    pedalReadout.setBounds (pedalSlider.getBounds().translated (0, 18).withHeight (16));
     volumeKnob.setBounds    (70,  404, 110, 72);
     impedanceKnob.setBounds (230, 404, 150, 72);
     bypassSwitch.setBounds  (620, 404, 150, 62);
+}
+
+Rectangle<float> GrowlWahAudioProcessorEditor::Panel::modeRect() const
+{
+    return { 410.0f, 384.0f, 180.0f, 26.0f };
+}
+
+bool GrowlWahAudioProcessorEditor::Panel::isModeTarget (Point<float> p) const
+{
+    return headOutline().contains (p) || modeRect().contains (p);
+}
+
+void GrowlWahAudioProcessorEditor::Panel::mouseMove (const MouseEvent& e)
+{
+    setMouseCursor (isModeTarget (e.position) ? MouseCursor::PointingHandCursor : MouseCursor::NormalCursor);
+}
+
+void GrowlWahAudioProcessorEditor::Panel::mouseDown (const MouseEvent& e)
+{
+    // the whole head (and the readout on the plate) flips the mode: a big target for live use
+    if (isModeTarget (e.position))
+        modeSwitch.triggerClick();
 }
 
 static void drawRotatedText (Graphics& g, const String& text, const Font& font, Point<float> centre,
@@ -170,7 +224,11 @@ static void drawRotatedText (Graphics& g, const String& text, const Font& font, 
         g.strokePath (p, PathStrokeType (stroke));
 }
 
-void GrowlWahAudioProcessorEditor::Panel::paint (Graphics& g)
+void GrowlWahAudioProcessorEditor::Panel::paint (Graphics&)
+{
+}
+
+void GrowlWahAudioProcessorEditor::Panel::paintBackdrop (Graphics& g)
 {
     using namespace PedalArt;
     using namespace PedalArt::Geo;
@@ -220,23 +278,39 @@ void GrowlWahAudioProcessorEditor::Panel::paint (Graphics& g)
         g.setFont (FontOptions (11.5f, Font::bold));
         g.drawText ("VOLUME",    volumeKnob.getBounds().withY (387).withHeight (16), Justification::centred);
         g.drawText ("IMPEDANCE", impedanceKnob.getBounds().withY (387).withHeight (16), Justification::centred);
-        g.drawText ("BYPASS",    bypassSwitch.getBounds().withY (387).withHeight (16), Justification::centred);
+        if (bypassSwitch.getToggleState())
+        {
+            g.setColour (PedalArt::lampRed);
+            g.drawText ("BYPASSED", bypassSwitch.getBounds().withY (387).withHeight (16), Justification::centred);
+            g.setColour (cream.withAlpha (0.8f));
+        }
+        else
+        {
+            g.drawText ("BYPASS", bypassSwitch.getBounds().withY (387).withHeight (16), Justification::centred);
+        }
 
-        // heel/toe gauge
-        const auto gauge = Rectangle<float> (440.0f, 425.0f, 120.0f, 6.0f);
-        const float v = (float) treadle.getNormalisableRange().convertTo0to1 (treadle.getValue());
-        g.setColour (Colours::black.withAlpha (0.6f));
-        g.fillRoundedRectangle (gauge, 3.0f);
-        g.setColour (cream.withAlpha (0.35f));
-        g.fillRoundedRectangle (gauge.withWidth (jmax (6.0f, gauge.getWidth() * v)), 3.0f);
-        g.setColour (cream);
-        g.fillEllipse (Rectangle<float> (10.0f, 10.0f).withCentre ({ gauge.getX() + 3.0f + (gauge.getWidth() - 6.0f) * v, gauge.getCentreY() }));
+        // mode readout (click to flip) + heel/toe slider: readable at a glance on stage
+        {
+            const bool yoy = modeSwitch.getToggleState();
+            g.setColour (Colours::black.withAlpha (0.35f));
+            g.fillRoundedRectangle (modeRect(), 5.0f);
+            g.setColour (cream.withAlpha (0.25f));
+            g.drawRoundedRectangle (modeRect(), 5.0f, 1.0f);
+            g.setFont (FontOptions (15.0f, Font::bold));
+            auto halfL = modeRect().withWidth (modeRect().getWidth() * 0.5f), halfR = modeRect().withTrimmedLeft (modeRect().getWidth() * 0.5f);
+            g.setColour (yoy ? cream.withAlpha (0.35f) : cream);
+            g.drawText ("BOW-WOW", halfL, Justification::centred);
+            g.setColour (yoy ? cream : cream.withAlpha (0.35f));
+            g.drawText ("YOY-YOY", halfR, Justification::centred);
+            g.setColour (cream.withAlpha (0.8f));
+            g.fillRoundedRectangle ((yoy ? halfR : halfL).reduced (14.0f, 0.0f).withTop (modeRect().getBottom() - 4.0f).withHeight (2.0f), 1.0f);
+        }
+
+        const auto ps = pedalSlider.getBounds().toFloat();
         g.setFont (FontOptions (10.0f, Font::bold));
         g.setColour (cream.withAlpha (0.6f));
-        g.drawText ("PEDAL", gauge.translated (0, -24.0f).withHeight (14.0f), Justification::centred);
-        g.drawText ("HEEL", gauge.withX (gauge.getX() - 46.0f).withWidth (40.0f).withSizeKeepingCentre (40.0f, 14.0f), Justification::centredRight);
-        g.drawText ("TOE",  gauge.withX (gauge.getRight() + 6.0f).withWidth (40.0f).withSizeKeepingCentre (40.0f, 14.0f), Justification::centredLeft);
-        g.drawText (treadle.getTextFromValue (treadle.getValue()), gauge.translated (0, 10.0f).withHeight (14.0f), Justification::centred);
+        g.drawText ("HEEL", ps.withX (ps.getX() - 44.0f).withWidth (40.0f), Justification::centredRight);
+        g.drawText ("TOE",  ps.withX (ps.getRight() + 4.0f).withWidth (40.0f), Justification::centredLeft);
     }
 
     // ---- cast body ----------------------------------------------------------------

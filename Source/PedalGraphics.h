@@ -84,7 +84,7 @@ namespace PedalArt
     //  The treadle.  A juce::Slider (so the parameter attachment, automation,
     //  mouse-wheel, double-click-to-reset etc. keep working) that paints itself
     //  as the ribbed cast plate seen from above.
-    //  Drag up = toe down (higher wah peak), drag down = heel down.
+    //  Drag up = toe down (higher wah peak), drag down = heel down; Shift = fine.
     //==========================================================================
     class Treadle final : public juce::Slider
     {
@@ -93,6 +93,8 @@ namespace PedalArt
         void paint (juce::Graphics&) override;
         void resized() override;
         bool hitTest (int x, int y) override;
+        void mouseEnter (const juce::MouseEvent&) override;
+        void mouseExit (const juce::MouseEvent&) override;
 
     private:
         float half (float x) const noexcept;                 // half-width of the plate at local x
@@ -100,8 +102,12 @@ namespace PedalArt
         juce::Point<float> map (float x, float y) const noexcept;
         juce::Path outline (float inset) const;
         juce::Path heelField() const;
+        void renderCache (float scale);
+        void paintPlate (juce::Graphics&);
 
-        juce::Image texture;
+        juce::Image texture, plateCache, shadowCache;
+        float cacheScale = 0.0f;
+        bool flat = false;      // true while rendering the cache: no tilt
     };
 
     //==========================================================================
@@ -136,6 +142,8 @@ namespace PedalArt
         LookAndFeel();
         void drawRotarySlider (juce::Graphics&, int x, int y, int w, int h, float pos,
                                float startAngle, float endAngle, juce::Slider&) override;
+        void drawLinearSlider (juce::Graphics&, int x, int y, int w, int h, float pos, float minPos,
+                               float maxPos, juce::Slider::SliderStyle, juce::Slider&) override;
         juce::Label* createSliderTextBox (juce::Slider&) override;
     };
 }

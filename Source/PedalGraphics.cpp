@@ -110,11 +110,14 @@ Treadle::Treadle()
     setMouseCursor (MouseCursor::UpDownResizeCursor);
     setVelocityBasedMode (false);
     setDoubleClickReturnValue (true, 0.5);
-    setTooltip ("Pedal: drag up = toe down, drag down = heel down (double-click = 50 %)");
+    // hold Shift for fine control (velocity mode with a low sensitivity)
+    setVelocityModeParameters (0.12, 1, 0.0, true, ModifierKeys::shiftModifier);
+    setTooltip ("Pedal: drag up = toe down, drag down = heel down. Shift = fine, double-click = 50 %");
 }
 
 void Treadle::resized()
 {
+    plateCache = {};
     texture = makeHammertone (getWidth() * paintScale, getHeight() * paintScale,
                               4.2f * paintScale, 2.6f, 0x7a3dU);
 }
@@ -131,6 +134,8 @@ float Treadle::half (float x) const noexcept
 float Treadle::lift (float x) const noexcept
 {
     const float v = (float) getNormalisableRange().convertTo0to1 (getValue());   // 0 heel .. 1 toe
+    if (flat)
+        return 0.0f;
     const float u = (x - pL) / (pRcx + Geo::plateR - pL);                         // 0 head .. 1 heel end
     return (2.0f * v - 1.0f) * (2.0f * u - 1.0f);
 }
@@ -195,6 +200,9 @@ Path Treadle::heelField() const
     return p;
 }
 
+void Treadle::mouseEnter (const MouseEvent& e) { Slider::mouseEnter (e); repaint(); }
+void Treadle::mouseExit  (const MouseEvent& e) { Slider::mouseExit (e);  repaint(); }
+
 bool Treadle::hitTest (int x, int y)
 {
     return outline (0.0f).contains ((float) x, (float) y);
@@ -230,18 +238,83 @@ namespace
 
 void Treadle::paint (Graphics& g)
 {
+    // The plate itself is rendered once (flat) into an image at the screen's pixel
+    // scale; every frame only warps that image in thin vertical strips to show the
+    // tilt.  That keeps repaints cheap while the pedal is automated or played.
+    const float scale = jmax (1.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
+    if (plateCache.isNull() || ! approximatelyEqual (cacheScale, scale))
+        renderCache (scale);
+
     const float tilt = 2.0f * (float) getNormalisableRange().convertTo0to1 (getValue()) - 1.0f;   // +1 toe down
     const auto shape = outline (0.0f);
+    const auto unscale = AffineTransform::scale (1.0f / scale);
 
     // ---- shadow on the shell: longer under whichever end is raised -----------------
     {
-        Path shadow = shape;
         const auto b = shape.getBounds();
-        shadow.applyTransform (AffineTransform::translation (3.0f - 3.0f * tilt, 5.0f)
-                                   .followedBy (AffineTransform::scale (1.0f + 0.012f * std::abs (tilt), 1.0f,
-                                                                        tilt > 0 ? b.getRight() : b.getX(), b.getCentreY())));
-        DropShadow (Colours::black.withAlpha (0.8f), 9, {}).drawForPath (g, shadow);
+        g.setOpacity (1.0f);
+        g.drawImageTransformed (shadowCache, unscale.translated (3.0f - 3.0f * tilt, 5.0f)
+                                                .followedBy (AffineTransform::scale (1.0f + 0.012f * std::abs (tilt), 1.0f,
+                                                                                     tilt > 0 ? b.getRight() : b.getX(), b.getCentreY())));
     }
+
+    // ---- the plate, warped strip by strip ---------------------------------------------
+    constexpr int strip = 10;
+    for (int x = 0; x < getWidth(); x += strip)
+    {
+        // per strip: scale about the centre line by the lift at its middle, plus a shear
+        // so the vertical offset follows the lift continuously (no steps between strips)
+        const float x0 = (float) x, x1 = (float) (x + strip);
+        const float lm = lift ((x0 + x1) * 0.5f);
+        const float dy0 = -2.5f * lift (x0), dy1 = -2.5f * lift (x1);
+        const float shear = (dy1 - dy0) / (x1 - x0);
+
+        Graphics::ScopedSaveState st (g);
+        g.reduceClipRegion (x, 0, strip + 1, getHeight());
+        g.drawImageTransformed (plateCache, unscale.followedBy (AffineTransform::scale (1.0f, 1.0f + 0.045f * lm, 0.0f, lcy))
+                                                   .followedBy (AffineTransform (1.0f, 0.0f, 0.0f, shear, 1.0f, dy0 - shear * x0)));
+    }
+
+    // tilt shading: the end that's raised catches more of the light from the left
+    {
+        const float a = 0.16f * std::abs (tilt);
+        g.setGradientFill (ColourGradient (Colours::black.withAlpha (tilt > 0 ? a : 0.0f), pL, 0,
+                                           Colours::black.withAlpha (tilt > 0 ? 0.0f : a), pRcx + Geo::plateR, 0, false));
+        g.fillPath (shape);
+    }
+
+    if (isMouseOverOrDragging())
+    {
+        g.setColour (cream.withAlpha (isMouseButtonDown() ? 0.35f : 0.18f));
+        g.strokePath (shape, PathStrokeType (1.5f));
+    }
+}
+
+void Treadle::renderCache (float scale)
+{
+    cacheScale = scale;
+    flat = true;
+
+    plateCache = Image (Image::ARGB, roundToInt ((float) getWidth() * scale), roundToInt ((float) getHeight() * scale), true);
+    {
+        Graphics g (plateCache);
+        g.addTransform (AffineTransform::scale (scale));
+        paintPlate (g);
+    }
+
+    shadowCache = Image (Image::ARGB, plateCache.getWidth(), plateCache.getHeight(), true);
+    {
+        Graphics g (shadowCache);
+        g.addTransform (AffineTransform::scale (scale));
+        DropShadow (Colours::black.withAlpha (0.8f), 9, {}).drawForPath (g, outline (0.0f));
+    }
+
+    flat = false;
+}
+
+void Treadle::paintPlate (Graphics& g)
+{
+    const auto shape = outline (0.0f);
 
     // ---- flat cast rim ----------------------------------------------------------
     {
@@ -250,12 +323,6 @@ void Treadle::paint (Graphics& g)
         g.setColour (plateGrey);
         g.fillPath (shape);
         g.drawImage (texture, getLocalBounds().toFloat());
-
-        // tilt shading: the end that's raised catches more of the light from the left
-        const float a = 0.16f * std::abs (tilt);
-        g.setGradientFill (ColourGradient (Colours::black.withAlpha (tilt > 0 ? a : 0.0f), pL, 0,
-                                           Colours::black.withAlpha (tilt > 0 ? 0.0f : a), pRcx + Geo::plateR, 0, false));
-        g.fillPath (shape);
     }
     g.setColour (Colours::white.withAlpha (0.30f));
     g.strokePath (shape, PathStrokeType (1.2f), AffineTransform::translation (-0.4f, -0.6f));
@@ -534,6 +601,19 @@ LookAndFeel::LookAndFeel()
     setColour (TooltipWindow::backgroundColourId,   Colour (0xf0201e1c));
     setColour (TooltipWindow::textColourId,         cream);
     setColour (TooltipWindow::outlineColourId,      cream.withAlpha (0.4f));
+}
+
+void LookAndFeel::drawLinearSlider (Graphics& g, int x, int y, int w, int h, float pos, float, float,
+                                    Slider::SliderStyle, Slider&)
+{
+    const auto b = Rectangle<int> (x, y, w, h).toFloat();
+    const auto track = b.withSizeKeepingCentre (b.getWidth(), 6.0f);
+    g.setColour (Colours::black.withAlpha (0.6f));
+    g.fillRoundedRectangle (track, 3.0f);
+    g.setColour (cream.withAlpha (0.35f));
+    g.fillRoundedRectangle (track.withRight (jmax (track.getX() + 6.0f, pos)), 3.0f);
+    g.setColour (cream);
+    g.fillEllipse (Rectangle<float> (11.0f, 11.0f).withCentre ({ pos, track.getCentreY() }));
 }
 
 Label* LookAndFeel::createSliderTextBox (Slider& s)

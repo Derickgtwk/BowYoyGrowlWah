@@ -84,7 +84,301 @@ Image makeHammertone (int w, int h, float cell, float strength, uint32 seed)
 }
 
 //==============================================================================
+//  Persian rug
+//==============================================================================
+namespace Rug
+{
+    const Colour red     { 0xff7e1c1a };
+    const Colour deepRed { 0xff5a1112 };
+    const Colour navy    { 0xff1b2541 };
+    const Colour ivory   { 0xffe3d4b0 };
+    const Colour gold    { 0xffc39143 };
+    const Colour green   { 0xff2e5546 };
+    const Colour rose    { 0xffb5584a };
+
+    void rosette (Graphics& g, Point<float> c, float r, int petals, Colour petal, Colour inner, Colour centre, float rot = 0.0f)
+    {
+        Path p;
+        for (int i = 0; i < petals; ++i)
+        {
+            Path e;
+            e.addEllipse (-r * 0.22f, -r, r * 0.44f, r);
+            e.applyTransform (AffineTransform::rotation (rot + MathConstants<float>::twoPi * (float) i / (float) petals));
+            p.addPath (e);
+        }
+        p.applyTransform (AffineTransform::translation (c));
+        g.setColour (petal);
+        g.fillPath (p);
+        g.setColour (inner);
+        g.fillEllipse (Rectangle<float> (r * 0.9f, r * 0.9f).withCentre (c));
+        g.setColour (centre);
+        g.fillEllipse (Rectangle<float> (r * 0.4f, r * 0.4f).withCentre (c));
+    }
+
+    void leaf (Graphics& g, Point<float> c, float len, float angle, Colour col)
+    {
+        Path p;
+        p.startNewSubPath (0.0f, -len * 0.5f);
+        p.quadraticTo (len * 0.28f, 0.0f, 0.0f, len * 0.5f);
+        p.quadraticTo (-len * 0.28f, 0.0f, 0.0f, -len * 0.5f);
+        p.closeSubPath();
+        p.applyTransform (AffineTransform::rotation (angle).translated (c));
+        g.setColour (col);
+        g.fillPath (p);
+        g.setColour (col.darker (0.5f).withAlpha (0.6f));
+        g.strokePath (p, PathStrokeType (0.6f));
+    }
+
+    // lobed medallion / spandrel shape
+    Path lobed (Point<float> c, float rx, float ry, int lobes, float depth)
+    {
+        Path p;
+        const int n = lobes * 16;
+        for (int i = 0; i <= n; ++i)
+        {
+            const float a = MathConstants<float>::twoPi * (float) i / (float) n;
+            const float k = 1.0f + depth * std::abs (std::sin (a * (float) lobes * 0.5f));
+            const Point<float> pt { c.x + std::cos (a) * rx * k, c.y + std::sin (a) * ry * k };
+            if (i == 0) p.startNewSubPath (pt); else p.lineTo (pt);
+        }
+        p.closeSubPath();
+        return p;
+    }
+
+    // a running border: vine + alternating rosettes and leaf pairs along a straight band
+    void borderRun (Graphics& g, Point<float> a, Point<float> b, float width)
+    {
+        const auto dir = (b - a) / jmax (1.0f, a.getDistanceFrom (b));
+        const Point<float> nrm { -dir.y, dir.x };
+        const float len = a.getDistanceFrom (b);
+        const float step = 46.0f;
+
+        Path vine;
+        for (float t = 0.0f; t <= len; t += 2.0f)
+        {
+            const auto pt = a + dir * t + nrm * (std::sin (t / step * MathConstants<float>::twoPi) * width * 0.22f);
+            if (t == 0.0f) vine.startNewSubPath (pt); else vine.lineTo (pt);
+        }
+        g.setColour (gold.withAlpha (0.85f));
+        g.strokePath (vine, PathStrokeType (1.4f));
+
+        int i = 0;
+        for (float t = step * 0.5f; t < len - 8.0f; t += step * 0.5f, ++i)
+        {
+            const auto c = a + dir * t;
+            if (i % 2 == 0)
+                rosette (g, c, width * 0.36f, 8, rose, ivory, navy, (float) i * 0.2f);
+            else
+            {
+                const float ang = std::atan2 (dir.y, dir.x);
+                leaf (g, c + nrm * width * 0.18f, width * 0.42f, ang + 0.6f, green);
+                leaf (g, c - nrm * width * 0.18f, width * 0.42f, ang - 0.6f, green);
+                g.setColour (gold);
+                g.fillEllipse (Rectangle<float> (3.0f, 3.0f).withCentre (c));
+            }
+        }
+    }
+}
+
+void drawPersianRug (Graphics& g, Rectangle<float> r)
+{
+    using namespace Rug;
+    Graphics::ScopedSaveState state (g);
+
+    // fringe on the short ends
+    {
+        Random fr (0xf1);
+        for (float y = r.getY() + 4.0f; y < r.getBottom() - 4.0f; y += 3.0f)
+            for (float side : { 0.0f, 1.0f })
+            {
+                const float x0 = side == 0.0f ? r.getX() : r.getRight();
+                const float l = 7.0f + 5.0f * fr.nextFloat();
+                g.setColour (ivory.darker (0.15f + 0.25f * fr.nextFloat()));
+                g.drawLine (x0, y, x0 + (side == 0.0f ? -l : l), y + (fr.nextFloat() - 0.5f) * 3.0f, 1.2f);
+            }
+    }
+
+    g.reduceClipRegion (r.toNearestInt());
+
+    // bands from the outside in
+    auto band = r;
+    auto fillBand = [&] (float w, Colour c) { g.setColour (c); g.fillRect (band); band = band.reduced (w); };
+
+    fillBand (5.0f, navy);
+    fillBand (1.5f, ivory);
+    // outer guard: small gold diamonds on red
+    {
+        g.setColour (deepRed);
+        g.fillRect (band);
+        const auto inner = band.reduced (8.0f);
+        g.setColour (gold);
+        for (float x = band.getX() + 6.0f; x < band.getRight(); x += 10.0f)
+            for (float y : { band.getY() + 4.0f, band.getBottom() - 4.0f })
+            {
+                Path d; d.addTriangle (x - 3, y, x, y - 3, x + 3, y); d.addTriangle (x - 3, y, x, y + 3, x + 3, y);
+                g.fillPath (d);
+            }
+        for (float y = band.getY() + 6.0f; y < band.getBottom(); y += 10.0f)
+            for (float x : { band.getX() + 4.0f, band.getRight() - 4.0f })
+            {
+                Path d; d.addTriangle (x - 3, y, x, y - 3, x + 3, y); d.addTriangle (x - 3, y, x, y + 3, x + 3, y);
+                g.fillPath (d);
+            }
+        band = inner;
+    }
+    fillBand (1.5f, ivory);
+
+    // main border
+    {
+        const float w = 30.0f;
+        g.setColour (navy);
+        g.fillRect (band);
+        const auto in = band.reduced (w * 0.5f);
+        borderRun (g, in.getTopLeft(),    in.getTopRight(),    w);
+        borderRun (g, in.getBottomLeft(), in.getBottomRight(), w);
+        borderRun (g, in.getTopLeft(),    in.getBottomLeft(),  w);
+        borderRun (g, in.getTopRight(),   in.getBottomRight(), w);
+        for (auto c : { in.getTopLeft(), in.getTopRight(), in.getBottomLeft(), in.getBottomRight() })
+            rosette (g, c, w * 0.42f, 12, gold, rose, navy);
+        band = band.reduced (w);
+    }
+    fillBand (1.5f, gold);
+    // inner guard: ivory dots on green
+    {
+        g.setColour (green.darker (0.2f));
+        g.fillRect (band);
+        g.setColour (ivory.withAlpha (0.8f));
+        for (float x = band.getX() + 4.0f; x < band.getRight(); x += 7.0f)
+        {
+            g.fillEllipse (x - 1.2f, band.getY() + 2.6f, 2.4f, 2.4f);
+            g.fillEllipse (x - 1.2f, band.getBottom() - 5.0f, 2.4f, 2.4f);
+        }
+        for (float y = band.getY() + 4.0f; y < band.getBottom(); y += 7.0f)
+        {
+            g.fillEllipse (band.getX() + 2.6f, y - 1.2f, 2.4f, 2.4f);
+            g.fillEllipse (band.getRight() - 5.0f, y - 1.2f, 2.4f, 2.4f);
+        }
+        band = band.reduced (7.5f);
+    }
+    fillBand (1.5f, ivory);
+
+    // ---- field --------------------------------------------------------------------
+    const auto field = band;
+    g.setColour (red);
+    g.fillRect (field);
+    {
+        // abrash: hand-dyed wool batches give slightly different reds in rows
+        Random ab (0xab);
+        for (float y = field.getY(); y < field.getBottom(); y += 6.0f + 18.0f * ab.nextFloat())
+        {
+            g.setColour ((ab.nextBool() ? deepRed : red.brighter (0.08f)).withAlpha (0.25f + 0.2f * ab.nextFloat()));
+            g.fillRect (field.withY (y).withHeight (4.0f + 10.0f * ab.nextFloat()));
+        }
+    }
+
+    // all-over lattice of small flowers and leaves
+    {
+        Graphics::ScopedSaveState s (g);
+        g.reduceClipRegion (field.toNearestInt());
+        const float sx = 42.0f, sy = 34.0f;
+        const auto c0 = field.getCentre();
+        int row = 0;
+        for (float y = c0.y - sy * 8.0f; y < field.getBottom() + sy; y += sy, ++row)
+            for (float x = c0.x - sx * 12.0f + (row % 2 ? sx * 0.5f : 0.0f); x < field.getRight() + sx; x += sx)
+            {
+                g.setColour (deepRed.withAlpha (0.7f));
+                Path d;
+                d.addTriangle (x - sx * 0.5f, y, x, y - sy * 0.5f, x + sx * 0.5f, y);
+                d.addTriangle (x - sx * 0.5f, y, x, y + sy * 0.5f, x + sx * 0.5f, y);
+                g.strokePath (d, PathStrokeType (0.8f));
+                rosette (g, { x, y }, 6.5f, 6, ivory.withAlpha (0.9f), navy, gold);
+                leaf (g, { x + sx * 0.25f, y - sy * 0.25f }, 9.0f, 0.9f, green);
+                leaf (g, { x - sx * 0.25f, y + sy * 0.25f }, 9.0f, 0.9f, green);
+            }
+    }
+
+    // corner spandrels
+    {
+        Graphics::ScopedSaveState s (g);
+        g.reduceClipRegion (field.toNearestInt());
+        for (auto c : { field.getTopLeft(), field.getTopRight(), field.getBottomLeft(), field.getBottomRight() })
+        {
+            const auto outer = lobed (c, 120.0f, 86.0f, 10, 0.08f);
+            g.setColour (navy);
+            g.fillPath (outer);
+            g.setColour (gold);
+            g.strokePath (outer, PathStrokeType (1.5f));
+            const auto inner = lobed (c, 84.0f, 60.0f, 8, 0.1f);
+            g.setColour (ivory.withAlpha (0.9f));
+            g.strokePath (inner, PathStrokeType (1.2f));
+            for (int i = 0; i < 6; ++i)
+            {
+                const float a = MathConstants<float>::twoPi * (float) i / 6.0f;
+                rosette (g, c + Point<float> (std::cos (a) * 52.0f, std::sin (a) * 38.0f), 8.0f, 8, rose, ivory, navy);
+            }
+        }
+    }
+
+    // central medallion (mostly under the pedal, peeks out at the ends)
+    {
+        const auto c = field.getCentre();
+        auto m = lobed (c, 220.0f, 120.0f, 16, 0.06f);
+        g.setColour (navy);
+        g.fillPath (m);
+        g.setColour (gold);
+        g.strokePath (m, PathStrokeType (2.0f));
+        auto m2 = lobed (c, 180.0f, 96.0f, 12, 0.08f);
+        g.setColour (ivory);
+        g.fillPath (m2);
+        auto m3 = lobed (c, 150.0f, 78.0f, 12, 0.08f);
+        g.setColour (red);
+        g.fillPath (m3);
+        for (float dx : { -260.0f, 260.0f })                         // pendants
+        {
+            Path pend = lobed (c.translated (dx, 0.0f), 26.0f, 18.0f, 6, 0.15f);
+            g.setColour (navy);
+            g.fillPath (pend);
+            g.setColour (gold);
+            g.strokePath (pend, PathStrokeType (1.2f));
+            rosette (g, c.translated (dx, 0.0f), 11.0f, 8, rose, ivory, navy);
+        }
+    }
+
+    // ---- wool: knots, weave, wear ---------------------------------------------------
+    {
+        Random w (0x7001);
+        for (float y = r.getY(); y < r.getBottom(); y += 2.0f)
+        {
+            g.setColour (Colours::black.withAlpha (0.05f));
+            g.drawHorizontalLine ((int) y, r.getX(), r.getRight());
+        }
+        const int knots = (int) (r.getWidth() * r.getHeight() * 0.06f);
+        for (int i = 0; i < knots; ++i)
+        {
+            g.setColour ((w.nextBool() ? Colours::white : Colours::black).withAlpha (0.04f + 0.06f * w.nextFloat()));
+            g.fillRect (r.getX() + w.nextFloat() * r.getWidth(), r.getY() + w.nextFloat() * r.getHeight(), 1.6f, 1.2f);
+        }
+        // worn, sun-faded patches
+        for (int i = 0; i < 14; ++i)
+        {
+            const Point<float> c { r.getX() + w.nextFloat() * r.getWidth(), r.getY() + w.nextFloat() * r.getHeight() };
+            const float rad = 20.0f + 50.0f * w.nextFloat();
+            g.setGradientFill (ColourGradient (ivory.withAlpha (0.07f), c.x, c.y, ivory.withAlpha (0.0f), c.x + rad, c.y, true));
+            g.fillEllipse (Rectangle<float> (rad * 2.0f, rad * 2.0f).withCentre (c));
+        }
+    }
+
+    // keep it in the background: dim and vignette so the pedal stays the subject
+    g.setColour (Colours::black.withAlpha (0.28f));
+    g.fillRect (r);
+    g.setGradientFill (ColourGradient (Colours::transparentBlack, r.getCentreX(), r.getCentreY() - 40.0f,
+                                       Colours::black.withAlpha (0.45f), r.getX(), r.getBottom(), true));
+    g.fillRect (r);
+}
+
+//==============================================================================
 //  Treadle
+
 //==============================================================================
 namespace
 {

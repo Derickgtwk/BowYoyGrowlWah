@@ -238,6 +238,7 @@ void GrowlWahAudioProcessorEditor::Panel::paintBackdrop (Graphics& g)
     g.setGradientFill (ColourGradient (bench.brighter (0.22f), bounds.getCentreX(), 150.0f,
                                        bench.darker (0.45f), 0.0f, bounds.getBottom(), true));
     g.fillAll();
+    drawPersianRug (g, { 16.0f, 4.0f, bounds.getWidth() - 32.0f, bounds.getHeight() - 8.0f });
 
     // ---- cable leaving the side of the casting (under everything) ------------------
     {

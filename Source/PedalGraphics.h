@@ -73,6 +73,9 @@ namespace PedalArt
     // Script font for the logo (Sacramento, SIL OFL 1.1, embedded as binary data).
     juce::Font scriptFont (float height);
 
+    // Persian rug the pedal sits on (drawn once into the cached backdrop).
+    void drawPersianRug (juce::Graphics&, juce::Rectangle<float> area);
+
     //==========================================================================
     //  Hammertone finish: cellular dimples lit from the upper left.  Returned
     //  as a light/shadow overlay (white or black with alpha) to be drawn over a

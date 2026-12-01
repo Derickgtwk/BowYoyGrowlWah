@@ -154,10 +154,12 @@ namespace Rug
         const float step = 46.0f;
 
         Path vine;
-        for (float t = 0.0f; t <= len; t += 2.0f)
+        const int pts = (int) (len / 2.0f);
+        for (int i = 0; i <= pts; ++i)
         {
+            const float t = (float) i * 2.0f;
             const auto pt = a + dir * t + nrm * (std::sin (t / step * MathConstants<float>::twoPi) * width * 0.22f);
-            if (t == 0.0f) vine.startNewSubPath (pt); else vine.lineTo (pt);
+            if (i == 0) vine.startNewSubPath (pt); else vine.lineTo (pt);
         }
         g.setColour (gold.withAlpha (0.85f));
         g.strokePath (vine, PathStrokeType (1.4f));
@@ -189,12 +191,12 @@ void drawPersianRug (Graphics& g, Rectangle<float> r)
     {
         Random fr (0xf1);
         for (float y = r.getY() + 4.0f; y < r.getBottom() - 4.0f; y += 3.0f)
-            for (float side : { 0.0f, 1.0f })
+            for (bool left : { true, false })
             {
-                const float x0 = side == 0.0f ? r.getX() : r.getRight();
+                const float x0 = left ? r.getX() : r.getRight();
                 const float l = 7.0f + 5.0f * fr.nextFloat();
                 g.setColour (ivory.darker (0.15f + 0.25f * fr.nextFloat()));
-                g.drawLine (x0, y, x0 + (side == 0.0f ? -l : l), y + (fr.nextFloat() - 0.5f) * 3.0f, 1.2f);
+                g.drawLine (x0, y, x0 + (left ? -l : l), y + (fr.nextFloat() - 0.5f) * 3.0f, 1.2f);
             }
     }
 

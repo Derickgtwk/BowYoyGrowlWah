@@ -38,7 +38,13 @@ target_sources(BowYoyGrowlWah PRIVATE
     Source/PluginProcessor.h
     Source/PluginProcessor.cpp
     Source/PluginEditor.h
-    Source/PluginEditor.cpp)
+    Source/PluginEditor.cpp
+    Source/PedalGraphics.h
+    Source/PedalGraphics.cpp)
+
+# Fonte script do logotipo (Yellowtail, Apache 2.0 - veja Resources/fonts/LICENSE-Yellowtail.txt)
+juce_add_binary_data(BowYoyGrowlWahData
+    SOURCES Resources/fonts/Yellowtail-Regular.ttf)
 
 target_compile_definitions(BowYoyGrowlWah PUBLIC
     JUCE_WEB_BROWSER=0
@@ -47,6 +53,7 @@ target_compile_definitions(BowYoyGrowlWah PUBLIC
 
 target_link_libraries(BowYoyGrowlWah
     PRIVATE
+        BowYoyGrowlWahData
         juce::juce_audio_processors
     PUBLIC
         juce::juce_recommended_config_flags

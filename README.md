@@ -8,15 +8,19 @@ The plugin models the original schematic component by component: every resistor,
 
 **[Listen to the demo](docs/demo_growl_wah.wav)**
 
+![Bow-Yoy Growl-Wah GUI](docs/gui.png)
+
 ## Controls
 
 | Control | Type | Function |
 |---------|------|----------|
-| **Pedal** | knob | Heel (~380 Hz peak) → toe (~1.75 kHz peak) |
-| **Wow / Yoy** | button | Off = Wow (classic wah) · Lit = Yoy Yoy |
+| **Pedal** | treadle | Heel (~380 Hz peak) → toe (~1.75 kHz peak). Drag up/right = toe down; double-click = 50 % |
+| **Wow / Yoy** | toggle switch | Down = bow-wow (classic wah) · Up = yoy-yoy |
 | **Volume** | knob | −∞ … +12 dB, 0 dB by default |
 | **Impedance** | stepped knob | What is plugged in: Line / DI, Single-coil, Humbucker, Hot humbucker. The pedal's input is only ~17 kΩ, so passive pickups lose treble, as with the real thing. Loudness is matched across steps |
-| **Bypass** | button | Crossfaded; it is also the host's native bypass |
+| **Bypass** | stomp + lamp | Lamp lit = effect on. Crossfaded; it is also the host's native bypass |
+
+The window is resizable (50–200 %); all artwork is drawn in code, so it stays sharp at any size.
 
 Mono or stereo, no latency. Like the original pedal, it is 100 % wet.
 
@@ -51,4 +55,4 @@ Independent project, not affiliated with or endorsed by Schaller. Product and ar
 
 ## License
 
-Source code in `Source/` and `Reference/`: free to use. JUCE is licensed under AGPLv3 or a commercial license — respect the one you choose when distributing the compiled plugin.
+Source code in `Source/` and `Reference/`: free to use. JUCE is licensed under AGPLv3 or a commercial license — respect the one you choose when distributing the compiled plugin. The logo font (Yellowtail, by Astigmatic) is under the Apache 2.0 license: see `Resources/fonts/LICENSE-Yellowtail.txt`.

@@ -19,6 +19,12 @@ FetchContent_Declare(JUCE
     GIT_SHALLOW    TRUE)
 FetchContent_MakeAvailable(JUCE)
 
+# ---- CLAP (formato aberto, via clap-juce-extensions do projeto free-audio) -----
+FetchContent_Declare(clap_juce_extensions
+    GIT_REPOSITORY https://github.com/free-audio/clap-juce-extensions.git
+    GIT_TAG        3837f4a6ed2ab0ba46aba69ae5b7041c7c64ce74)   # main de 2026 (a tag 0.26.0 não compila com JUCE 8)
+FetchContent_MakeAvailable(clap_juce_extensions)
+
 # ---- Plugin ------------------------------------------------------------------
 juce_add_plugin(BowYoyGrowlWah
     COMPANY_NAME                "derickgtwk"    # nome do desenvolvedor mostrado na DAW
@@ -59,3 +65,8 @@ target_link_libraries(BowYoyGrowlWah
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_warning_flags)
+
+# Gera também BowYoyGrowlWah_CLAP -> "Bow-Yoy Growl-Wah.clap" a partir do mesmo código
+clap_juce_extensions_plugin(TARGET BowYoyGrowlWah
+    CLAP_ID "com.BowWowDSP.BowYoyGrowlWah"
+    CLAP_FEATURES audio-effect filter)

@@ -1,4 +1,4 @@
-name: Build VST3
+name: Build VST3 + CLAP
 
 on:
   push:
@@ -37,10 +37,10 @@ jobs:
       - run: python Reference/verify.py
 
   # ---------------------------------------------------------------------------
-  # 2) Compila o VST3 em Windows, macOS (universal) e Linux.
+  # 2) Compila o VST3 e o CLAP em Windows, macOS (universal) e Linux.
   # ---------------------------------------------------------------------------
   build:
-    name: VST3 (${{ matrix.name }})
+    name: VST3 + CLAP (${{ matrix.name }})
     needs: dsp-test
     runs-on: ${{ matrix.os }}
     strategy:
@@ -97,15 +97,26 @@ jobs:
           echo "Encontrado: $VST3_PATH"
           echo "VST3_PATH=$VST3_PATH" >> "$GITHUB_ENV"
 
+      - name: Localizar o .clap
+        run: |
+          CLAP_PATH=$(find build -name "*.clap" -path "*_artefacts*/CLAP/*" -prune | head -n 1)
+          if [ -z "$CLAP_PATH" ]; then echo "::error::nenhum .clap foi gerado"; exit 1; fi
+          echo "Encontrado: $CLAP_PATH"
+          echo "CLAP_PATH=$CLAP_PATH" >> "$GITHUB_ENV"
+
       - name: Assinar ad-hoc (macOS)
         if: runner.os == 'macOS'
-        run: codesign --force --deep --sign - "$VST3_PATH"
+        run: |
+          codesign --force --deep --sign - "$VST3_PATH"
+          codesign --force --deep --sign - "$CLAP_PATH"
 
       - name: Empacotar
         run: |
           ZIP="$GITHUB_WORKSPACE/BowYoyGrowlWah-${{ matrix.name }}.zip"
-          cd "$(dirname "$VST3_PATH")"
-          cmake -E tar cf "$ZIP" --format=zip "$(basename "$VST3_PATH")"
+          mkdir -p package
+          cp -R "$VST3_PATH" "$CLAP_PATH" package/
+          cd package
+          cmake -E tar cf "$ZIP" --format=zip *
 
       - uses: actions/upload-artifact@v4
         with:

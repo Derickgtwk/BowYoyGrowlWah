@@ -1,6 +1,6 @@
 # Bow-Yoy Growl-Wah
 
-A VST3 emulation of the **Schaller Bow-Wow Yoy-Yoy** — the rare, West German, dual-inductor wah pedal from the late 1960s.
+A VST3 / CLAP emulation of the **Schaller Bow-Wow Yoy-Yoy** — the rare, West German, dual-inductor wah pedal from the late 1960s.
 
 The original pairs a thick, wide-ranging wah (**bow-wow**) with a second mode (**yoy-yoy**) that adds another resonant circuit for a thin, vocal, phaser-like sound. It is associated with Dave Stewart (Egg, Hatfield and the North, National Health), Tony McPhee of The Groundhogs and Can's Michael Karoli, and is reportedly the wah heard on Manu Dibango's *Soul Makossa*.
 
@@ -28,19 +28,19 @@ The resonant peak rises 14–15 dB above the input level, so a hot signal played
 
 ## Download
 
-Get the Windows, macOS or Linux build from the [Releases](../../releases) page and copy the `.vst3` to:
+Get the Windows, macOS or Linux zip from the [Releases](../../releases) page. Each zip has both formats: copy the `.vst3` and/or the `.clap` (CLAP hosts: Bitwig, REAPER, FL Studio, Studio One...) to:
 
-| OS | Folder |
-|----|--------|
-| Windows | `C:\Program Files\Common Files\VST3\` |
-| macOS | `~/Library/Audio/Plug-Ins/VST3/` |
-| Linux | `~/.vst3/` |
+| OS | VST3 | CLAP |
+|----|------|------|
+| Windows | `C:\Program Files\Common Files\VST3\` | `C:\Program Files\Common Files\CLAP\` |
+| macOS | `~/Library/Audio/Plug-Ins/VST3/` | `~/Library/Audio/Plug-Ins/CLAP/` |
+| Linux | `~/.vst3/` | `~/.clap/` |
 
-On macOS the plugin is not notarized; if your DAW refuses it, run `xattr -dr com.apple.quarantine "Bow-Yoy Growl-Wah.vst3"`.
+On macOS the plugin is not notarized; if your DAW refuses it, run `xattr -dr com.apple.quarantine "Bow-Yoy Growl-Wah.vst3" "Bow-Yoy Growl-Wah.clap"`.
 
 ## Build
 
-Requires CMake ≥ 3.22 and a C++17 compiler. [JUCE](https://juce.com) 8 is downloaded automatically.
+Requires CMake ≥ 3.22 and a C++17 compiler. [JUCE](https://juce.com) 8 and [clap-juce-extensions](https://github.com/free-audio/clap-juce-extensions) (for the CLAP build) are downloaded automatically.
 
 ```
 cmake -B build -DCMAKE_BUILD_TYPE=Release
